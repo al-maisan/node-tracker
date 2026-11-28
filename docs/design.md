@@ -203,9 +203,10 @@ that they send identical alerts.
   - **A rejected message can't block the queue.** A permanent error is
     either about the channel (bad token: every message fails) or about
     one message (e.g. its content is refused). node-tracker doesn't guess
-    from error texts; it tries the next event. If that one is delivered,
-    the rejected event is dropped and an error is logged. If it fails too,
-    the channel is broken and everything is kept.
+    from error texts; it tries the following events. Once one is
+    delivered, the rejected events before it are dropped and an error is
+    logged for each. If none is delivered, the channel is broken and
+    everything is kept.
   - `once` exits with code 1 while alerts are still undelivered, so
     cron and systemd notice a broken alert path.
 - **Retries inside a tick.** Each send retries a few times with exponential
