@@ -676,6 +676,43 @@ func TestSetupConfigPath(t *testing.T) {
 	}
 }
 
+// As root, an existing /etc/node-tracker gets the mode setup would create
+// it with before a secret goes in; a symlink is refused.
+func TestSetupFixesEtcDir(t *testing.T) {
+	w := newWorld(t)
+	w.node.Store(938260)
+	w.tip.Store(938266)
+	h, _ := fakeSetup(t, newFakeTG(t), nil)
+	h.euid = 0
+	h.group = func() (int, error) { return os.Getgid(), nil }
+	src := t.TempDir()
+	pwSrc, tokSrc := filepath.Join(src, "pw"), filepath.Join(src, "tok")
+	os.WriteFile(pwSrc, []byte("s3cret\n"), 0o600)
+	os.WriteFile(tokSrc, []byte(tgToken+"\n"), 0o600)
+	args := []string{"setup", "-non-interactive", "-node-url", w.srv.URL + "/rpc", "-rpc-user", "tracker", "-rpc-password-file", pwSrc,
+		"-token-file", tokSrc, "-chat-id", "42", "-references", "none"}
+
+	os.Mkdir(h.etcDir, 0o700)
+	os.Chmod(h.etcDir, 0o777)
+	var out bytes.Buffer
+	if code, errs := runSetup(context.Background(), &out, args...); code != exitOK {
+		t.Fatalf("code = %d\n%s\n%s", code, out.String(), errs)
+	}
+	if mode(t, h.etcDir) != 0o750 || !strings.Contains(out.String(), "set "+h.etcDir+" to 0750 root:node-tracker (was 0777)\n") {
+		t.Errorf("mode %04o\n%s", mode(t, h.etcDir), out.String())
+	}
+
+	other := t.TempDir()
+	os.RemoveAll(h.etcDir)
+	os.Symlink(other, h.etcDir)
+	if code, errs := runSetup(context.Background(), io.Discard, args...); code != exitFailure || !strings.Contains(errs, "must be a directory, not a symlink") {
+		t.Errorf("symlink: code = %d\n%s", code, errs)
+	}
+	if ds, _ := os.ReadDir(other); len(ds) != 0 {
+		t.Errorf("wrote through the symlink: %v", ds)
+	}
+}
+
 // As root, the config and its secrets must go in /etc/node-tracker: that is
 // the only place install-service -system takes secrets from.
 func TestSetupRootConfigOutsideEtc(t *testing.T) {
