@@ -79,14 +79,17 @@ func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 		return nil
 	}
 	err = fmt.Errorf("HTTP %d: %s", status, r.Description)
-	switch {
-	case status == http.StatusTooManyRequests:
+	switch status {
+	case http.StatusTooManyRequests:
 		return &notify.RetryAfter{After: max(time.Duration(r.Parameters.RetryAfter)*time.Second, time.Second), Err: err}
-	case status >= 500:
-		return err
-	default:
-		// 400 bad chat id, 401 bad token, 403 bot blocked: retrying won't help.
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+		// 400 bad chat id or content, 401 bad token, 403 bot blocked:
+		// retrying won't help.
 		return notify.Permanent(err)
+	default:
+		// Anything else (408, 5xx, a proxy's error page, 200 without
+		// "ok") may pass: retry, and keep the alert if it never does.
+		return err
 	}
 }
 
