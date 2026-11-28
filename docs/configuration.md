@@ -12,8 +12,8 @@ The file is read from:
 
 If there is no file, node-tracker says where it looked and how to create
 one. The file is checked strictly. An unknown key, such as a typo, is an
-error that names the closest known key, and so is a second YAML document
-(after a `---` line). Every problem is reported in one go:
+error that names the closest known key. A second YAML document (after a
+`---` line) is an error too. Every problem is reported in one go:
 
 ```text
 $ node-tracker check
