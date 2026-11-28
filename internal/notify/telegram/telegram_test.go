@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/al-maisan/node-tracker/internal/health"
 	"github.com/al-maisan/node-tracker/internal/httpx"
 	"github.com/al-maisan/node-tracker/internal/notify"
 )
@@ -214,5 +216,40 @@ func TestBaseWithQueryOrFragment(t *testing.T) {
 			t.Errorf("%s: Updates: %v", suffix, err)
 		}
 		srv.Close()
+	}
+}
+
+// A report too long for one message keeps its summary (issue #134).
+func TestLongReportKeepsSummary(t *testing.T) {
+	var text string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		text = p["text"].(string)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	at := time.Date(2026, 11, 1, 13, 5, 0, 0, time.UTC)
+	many := make([]notify.Row, 100)
+	for i := range many {
+		many[i] = notify.Row{Target: fmt.Sprintf("node-%03d", i), Observation: health.Observation{State: health.OK, NodeSource: "bitcoind:127.0.0.1:8332", Node: 938266, Tip: 938266, TipFrom: "esplora:mempool.space"}}
+	}
+	longErr := make([]notify.Row, 30)
+	for i := range longErr {
+		longErr[i] = notify.Row{Target: fmt.Sprintf("node-%03d", i), Observation: health.Observation{State: health.NodeDown, Err: strings.Repeat("e", health.MaxErrLen)}}
+	}
+	for name, tt := range map[string]struct {
+		rows    []notify.Row
+		summary string
+	}{
+		"100 targets":     {many, "✅ All nodes in sync"},
+		"long error rows": {longErr, "⚠️ 30 of 30 nodes need attention"},
+	} {
+		if err := New("tg", srv.URL, token, "1", httpx.NewClient()).Send(context.Background(), notify.Report(at, tt.rows)); err != nil {
+			t.Fatal(err)
+		}
+		if want := "\n\n" + tt.summary + "\nAt: 2026-11-01 13:05:00 UTC\n\n"; !strings.Contains(text, want) || !strings.HasSuffix(text, "…") {
+			t.Errorf("%s: text %.120q… must keep %q and end with …", name, text, want)
+		}
 	}
 }
