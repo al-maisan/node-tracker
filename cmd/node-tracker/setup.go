@@ -179,7 +179,9 @@ func setupCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "setup: %s need -non-interactive\n", strings.Join(answers, ", "))
 		return exitUsage
 	}
-	for _, p := range []*string{&o.config, &o.cookieFile, &o.rpcPasswordFile, &o.tokenFile} {
+	// -rpc-password-file and -token-file stay as given: readSecret must see
+	// whether a pasted secret is in their place (config.ShownPath).
+	for _, p := range []*string{&o.config, &o.cookieFile} {
 		if *p != "" {
 			abs, err := filepath.Abs(*p)
 			if err != nil {
@@ -1328,17 +1330,27 @@ func (w *wizard) fromFlags(ctx context.Context) (*answers, error) {
 }
 
 // readSecret reads a secret file as config.Load does: trimmed, not empty.
+// Its errors name the path only if config.ShownPath allows it: it may be
+// the secret itself, pasted in place of the path.
 func readSecret(path string) (config.Secret, error) {
-	b, err := fsx.ReadSmall(path, maxSecret)
+	name := "the file (path not shown: it may be the secret itself)"
+	if config.ShownPath(path) {
+		name = path
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	b, err := fsx.ReadSmall(abs, maxSecret)
 	switch s := strings.TrimSpace(string(b)); {
 	case errors.Is(err, fsx.ErrTooLarge):
-		return "", fmt.Errorf("%s: larger than %d bytes", path, maxSecret)
+		return "", fmt.Errorf("%s: larger than %d bytes", name, maxSecret)
 	case errors.Is(err, fsx.ErrNotRegular):
-		return "", fmt.Errorf("%s: %w", path, err)
+		return "", fmt.Errorf("%s: %w", name, err)
 	case err != nil:
-		return "", err
+		return "", errors.New(config.FileErr(path, err))
 	case s == "":
-		return "", fmt.Errorf("%s is empty", path)
+		return "", fmt.Errorf("%s is empty", name)
 	default:
 		return config.Secret(s), nil
 	}

@@ -379,7 +379,9 @@ are set are used as they are.
 - **setup** reads secrets with the terminal echo off and refuses to run
   without a terminal (unless `-non-interactive`, with the secrets from
   files), so a secret is never piped in by mistake. It never prints a
-  secret: the bot token shows as its last 4 characters. Secrets go to
+  secret: the bot token shows as its last 4 characters, and a secret
+  pasted in place of `-token-file` or `-rpc-password-file` stays out of
+  the error, as in config errors (`config.ShownPath`). Secrets go to
   `0600` files (`0640` group `node-tracker` as root), written atomically
   through a new `O_EXCL` temporary file; existing files are replaced only
   after a confirmation; the old config is kept as `.bak`, an old secret

@@ -1459,6 +1459,25 @@ func TestReadSecret(t *testing.T) {
 	}
 }
 
+// A secret pasted in place of -token-file or -rpc-password-file stays out
+// of the error.
+func TestSetupPastedSecret(t *testing.T) {
+	fakeSetup(t, newFakeTG(t), nil)
+	const pw = "S3cr3tPassw0rd"
+	for _, args := range [][]string{
+		{"setup", "-non-interactive", "-token-file", tgToken, "-chat-id", "42"},
+		{"setup", "-non-interactive", "-token-file", tgToken, "-chat-id", "42", "-node-url", "http://127.0.0.1:8332", "-rpc-user", "tracker", "-rpc-password-file", pw},
+	} {
+		code, errs := runSetup(context.Background(), io.Discard, args...)
+		if code == exitOK || !strings.Contains(errs, "path not shown") || strings.Contains(errs, tgToken) || strings.Contains(errs, pw) {
+			t.Errorf("%v: code=%d\n%s", args, code, errs)
+		}
+	}
+	if _, err := readSecret(pw); err == nil || strings.Contains(err.Error(), pw) {
+		t.Errorf("readSecret: %v", err)
+	}
+}
+
 // tor_control is offered only for a .onion node whose host has Tor's
 // control socket, defaults to no, and as a user is kept only if logging in
 // works; as root the service's access is checked later (checkService).
