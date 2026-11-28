@@ -83,7 +83,9 @@ It refuses:
   path that blocks, with its fix. bitcoind must be running, so the cookie
   exists;
 - a unit or config that differs from what it would write. `-force`
-  replaces it and keeps the old one as `.bak`.
+  replaces it and keeps the old one as `.bak`;
+- a masked unit, even with `-force`: the error names the
+  `systemctl unmask` to run first.
 
 If a package installed the unit (`/usr/lib/systemd/system`) and its
 `ExecStart=` already runs this binary, `install-service` writes no unit: it
