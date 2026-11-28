@@ -658,6 +658,24 @@ func TestSetupNonInteractive(t *testing.T) {
 	}
 }
 
+// -config: a leading ~/ is the home directory, and a path install-service
+// would refuse is refused before anything is written.
+func TestSetupConfigPath(t *testing.T) {
+	fakeSetup(t, newFakeTG(t), nil)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	code, errs := runSetup(context.Background(), io.Discard, "setup", "-non-interactive", "-config", "~/sp ace/config.yaml", "-chat-id", "42")
+	if want := filepath.Join(home, "sp ace", "config.yaml"); code != exitUsage || !strings.Contains(errs, strconv.Quote(want)+" must be a clean absolute path") {
+		t.Errorf("code=%d, want %q in\n%s", code, want, errs)
+	}
+	if _, err := os.Lstat(filepath.Join(home, "sp ace")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("something was written: %v", err)
+	}
+	if code, errs := runSetup(context.Background(), io.Discard, "setup", "-non-interactive", "-config", "~/x/config.yaml", "-chat-id", "42"); code != exitUsage || !strings.Contains(errs, "needs -token-file") {
+		t.Errorf("~/x: code=%d\n%s", code, errs)
+	}
+}
+
 // As root, the config and its secrets must go in /etc/node-tracker: that is
 // the only place install-service -system takes secrets from.
 func TestSetupRootConfigOutsideEtc(t *testing.T) {

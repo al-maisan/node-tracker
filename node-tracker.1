@@ -129,7 +129,13 @@ As a user, it writes
 .I ~/.config/node\-tracker/config.yaml
 (or the
 .B \-config
-file) with
+file: a leading
+.I ~/
+is the home directory, and, as for
+.BR install\-service ,
+it must be a clean absolute path of letters, digits and
+.IR ._+\- )
+with
 .I telegram\-token
 and, for an RPC user,
 .IR <name>\-rpc\-password

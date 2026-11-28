@@ -180,7 +180,7 @@ type file struct {
 func (in *installer) user(ctx context.Context, exe string) error {
 	path, args := in.o.Config, []string(nil)
 	if path != "" {
-		if err := checkPath(path); err != nil {
+		if err := CheckPath(path); err != nil {
 			return UsageError{fmt.Errorf("-config: %w", err)}
 		}
 		args = []string{"-config", path}
@@ -827,7 +827,7 @@ func checkExecutable(exe string, system bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := checkPath(p); err != nil {
+	if err := CheckPath(p); err != nil {
 		return "", UsageError{fmt.Errorf("binary: %w", err)}
 	}
 	if d, ok := inProtectedHome(p); system && ok {
@@ -873,7 +873,9 @@ func inProtectedHome(p string) (string, bool) {
 	return "", false
 }
 
-func checkPath(p string) error {
+// CheckPath reports a path that a unit can't safely hold, such as
+// install-service's -config.
+func CheckPath(p string) error {
 	if !pathRE.MatchString(p) || filepath.Clean(p) != p {
 		return fmt.Errorf("%q must be a clean absolute path of letters, digits and ._+-", p)
 	}
