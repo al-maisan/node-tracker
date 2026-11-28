@@ -1,8 +1,9 @@
 //go:build linux || darwin || freebsd || netbsd || openbsd || dragonfly
 
 // Package term turns off the echo of a terminal, so a secret can be typed
-// without showing it, and makes untrusted text safe to print. It uses the termios ioctls of package syscall, not
-// golang.org/x/term, to keep the dependencies at the standard library.
+// without showing it, and makes untrusted text safe to print. It uses the
+// termios ioctls of package syscall, not golang.org/x/term, to keep the
+// dependencies at the standard library.
 package term
 
 import (
