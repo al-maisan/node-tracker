@@ -94,7 +94,7 @@ func group(file string) string {
 // IsOnion tells whether raw is a URL of a .onion host.
 func IsOnion(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && strings.HasSuffix(strings.ToLower(u.Hostname()), ".onion")
+	return err == nil && config.IsOnionHost(u.Hostname())
 }
 
 // References is a hint for NO_REFERENCE, from the references' errors.
