@@ -1,8 +1,8 @@
 # Daemon mode, as your user. Install the binary to ~/.local/bin and the config
-# to ~/.config/node-tracker/config.yaml (elsewhere: add -config <path> to
-# ExecStart=), then:
+# to ~/.config/node-tracker/config.yaml, then:
 #   loginctl enable-linger "$USER"   # keep running after logout
 #   systemctl --user enable --now node-tracker.service
+# Config elsewhere: add -config <path> to ExecStart= (install-service does).
 [Unit]
 Description=node-tracker: alert when a blockchain node falls behind the chain tip
 Documentation=https://github.com/al-maisan/node-tracker
