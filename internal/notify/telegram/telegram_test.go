@@ -161,3 +161,35 @@ func TestUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestBaseWithQueryOrFragment(t *testing.T) {
+	for _, suffix := range []string{"/api?x=1", "/api?x=1#frag"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method := strings.TrimPrefix(r.URL.Path, "/api/bot"+token+"/")
+			q := r.URL.Query()
+			if method == r.URL.Path || q.Get("x") != "1" || method == "getUpdates" && q.Get("offset") != "5" {
+				t.Errorf("%s: request = %s", suffix, r.URL)
+			}
+			switch method {
+			case "getMe":
+				w.Write([]byte(`{"ok":true,"result":{"username":"b"}}`))
+			case "getUpdates":
+				w.Write([]byte(`{"ok":true,"result":[]}`))
+			default:
+				w.Write([]byte(`{"ok":true}`))
+			}
+		}))
+		bot := New("tg", srv.URL+suffix, token, "1", httpx.NewClient())
+		ctx := context.Background()
+		if err := bot.Send(ctx, notify.Message{Subject: "s"}); err != nil {
+			t.Errorf("%s: Send: %v", suffix, err)
+		}
+		if _, err := bot.CheckToken(ctx); err != nil {
+			t.Errorf("%s: CheckToken: %v", suffix, err)
+		}
+		if _, err := bot.Updates(ctx, 5, 0); err != nil {
+			t.Errorf("%s: Updates: %v", suffix, err)
+		}
+		srv.Close()
+	}
+}

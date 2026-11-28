@@ -63,7 +63,11 @@ func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 	if err != nil {
 		return notify.Permanent(err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.api+"/bot"+b.token+"/sendMessage", bytes.NewReader(payload))
+	u, err := b.url("sendMessage", nil)
+	if err != nil {
+		return notify.Permanent(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
 	if err != nil {
 		return notify.Permanent(fmt.Errorf("build request: %w", httpx.Redact(err)))
 	}
@@ -96,7 +100,11 @@ var ErrBadToken = errors.New("bot token rejected")
 // CheckToken calls getMe, which needs only a valid token, and returns the
 // bot's username. It sends nothing, so the chat id is not tested.
 func (b *Bot) CheckToken(ctx context.Context) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.api+"/bot"+b.token+"/getMe", nil)
+	u, err := b.url("getMe", nil)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", fmt.Errorf("build request: %w", httpx.Redact(err))
 	}
@@ -147,7 +155,11 @@ type Chat struct {
 // last one seen confirms that one and all before it. ctx must outlast wait.
 func (b *Bot) Updates(ctx context.Context, offset int64, wait time.Duration) ([]Update, error) {
 	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "timeout": {strconv.Itoa(int(wait.Seconds()))}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.api+"/bot"+b.token+"/getUpdates?"+q.Encode(), nil)
+	u, err := b.url("getUpdates", q)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", httpx.Redact(err))
 	}
@@ -185,6 +197,11 @@ func (b *Bot) Updates(ctx context.Context, offset int64, wait time.Duration) ([]
 		us = append(us, up)
 	}
 	return us, nil
+}
+
+// url returns the URL of the Bot API method, keeping a query of b.api.
+func (b *Bot) url(method string, q url.Values) (string, error) {
+	return httpx.JoinURL(b.api, "bot"+b.token+"/"+method, q)
 }
 
 func utf16Len(s string) (n int) {
