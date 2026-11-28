@@ -20,6 +20,7 @@ import (
 
 const (
 	maxText        = 4096 // Telegram's limit, in UTF-16 code units after entity parsing
+	maxSubject     = 256  // keeps room for the body whatever the subject
 	maxBody        = 64 << 10
 	maxUpdatesBody = 1 << 20 // up to 100 updates of up to 4096 characters
 )
@@ -53,10 +54,11 @@ type apiResponse struct {
 // Errors of Bot have no "telegram:" prefix: callers name the notifier.
 func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 	// The limit applies to the unescaped text, measured in UTF-16 units.
-	text := truncate(m.Body, maxText-utf16Len(m.Subject)-2)
+	subject := truncate(m.Subject, maxSubject)
+	text := truncate(m.Body, maxText-utf16Len(subject)-2)
 	payload, err := json.Marshal(map[string]any{
 		"chat_id":                  b.chatID,
-		"text":                     "<b>" + html.EscapeString(m.Subject) + "</b>\n\n" + html.EscapeString(text),
+		"text":                     "<b>" + html.EscapeString(subject) + "</b>\n\n" + html.EscapeString(text),
 		"parse_mode":               "HTML",
 		"disable_web_page_preview": true,
 	})
