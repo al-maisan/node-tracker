@@ -326,7 +326,7 @@ func (w *wizard) readLine(ctx context.Context) (string, error) {
 // ask returns the answer to q, or def for an empty one.
 func (w *wizard) ask(ctx context.Context, q, def string) (string, error) {
 	if def != "" {
-		fmt.Fprintf(w.out, "%s [%s]: ", q, def)
+		fmt.Fprintf(w.out, "%s [%s]: ", q, explain.Printable(def)) // may be detected, see askNode
 	} else {
 		fmt.Fprintf(w.out, "%s: ", q)
 	}
@@ -446,16 +446,16 @@ func (w *wizard) askNode(ctx context.Context, a *answers) (chain string, local b
 	var listed map[string]fsx.FileOwner
 	h, ce, err := w.testNode(ctx, e, "")
 	if err == nil {
-		fmt.Fprintf(w.out, "Found bitcoind at %s: %s, cookie %s\n", d.URL, heightInfo(h), d.CookieFile)
+		fmt.Fprintf(w.out, "Found bitcoind at %s: %s, cookie %s\n", explain.Printable(d.URL), heightInfo(h), explain.Printable(d.CookieFile))
 		ok, err := w.yes(ctx, "Watch this node?", true)
 		if err != nil || ok {
 			a.node = e
 			return h.Chain, true, err
 		}
 	} else if ns := w.otherUserNodes(d.CookieFile); len(ns) == 0 {
-		fmt.Fprintf(w.out, "No local bitcoind answered at %s with the cookie %s: %s\n", d.URL, d.CookieFile, explain.Node(ce, app.Proxy(ce) != "none", err))
+		fmt.Fprintf(w.out, "No local bitcoind answered at %s with the cookie %s: %s\n", explain.Printable(d.URL), explain.Printable(d.CookieFile), explain.Node(ce, app.Proxy(ce) != "none", err))
 	} else {
-		fmt.Fprintf(w.out, "No system bitcoind answered at %s.\n", d.URL)
+		fmt.Fprintf(w.out, "No system bitcoind answered at %s.\n", explain.Printable(d.URL))
 		w.userNodeHint(ns)
 		stop, err := w.yes(ctx, "Stop here?", true)
 		if err != nil {
@@ -469,10 +469,10 @@ func (w *wizard) askNode(ctx context.Context, a *answers) (chain string, local b
 		for _, n := range ns {
 			listed[n.cookie] = n.owner
 			if n.inHome {
-				fmt.Fprintf(w.out, "The system service can't read %s: it is in the home of %q.\n", n.cookie, n.user)
+				fmt.Fprintf(w.out, "The system service can't read %s: it is in the home of %q.\n", explain.Printable(n.cookie), n.user)
 				continue
 			}
-			fmt.Fprintf(w.out, "For the system service, give the cookie %s; the %s user must be able to read it.\n", n.cookie, service.Account)
+			fmt.Fprintf(w.out, "For the system service, give the cookie %s; the %s user must be able to read it.\n", explain.Printable(n.cookie), service.Account)
 			if !found {
 				e.URL, e.CookieFile, found = n.url, n.cookie, true
 			}
@@ -1282,7 +1282,7 @@ func (w *wizard) fromFlags(ctx context.Context) (*answers, error) {
 			w.userNodeHint(w.otherUserNodes(d.CookieFile))
 		}
 	default:
-		fmt.Fprintf(w.out, "node %s: %s\n", a.node.URL, heightInfo(h))
+		fmt.Fprintf(w.out, "node %s: %s\n", explain.Printable(a.node.URL), heightInfo(h))
 	}
 
 	if a.tracker, err = trackerName(cmp.Or(o.trackerName, hostName(w.hostname), "none")); err != nil {
@@ -1727,7 +1727,7 @@ func (w *wizard) userNodeHint(ns []userNode) {
 	}
 	who := strconv.Quote(ns[0].user)
 	for _, n := range ns {
-		fmt.Fprintf(w.out, "bitcoind runs as user %q, with the cookie %s.\n", n.user, n.cookie)
+		fmt.Fprintf(w.out, "bitcoind runs as user %q, with the cookie %s.\n", n.user, explain.Printable(n.cookie))
 		if n.user != ns[0].user {
 			who = "that user"
 		}

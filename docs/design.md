@@ -408,8 +408,9 @@ are set are used as they are.
   chat. A typed channel or chat id goes through the same validation, and
   the bot's own `@name` is refused. A bot and chat kept from the existing
   config are loaded with it and tested before use. Text from the network
-  (chat titles, errors) is stripped of control characters before it is
-  printed. The `rpcauth=` line is made in Go, as
+  (chat titles, errors) and detected node URLs and cookie paths (from
+  `bitcoin.conf` and other users' processes) are stripped of control
+  characters before they are printed. The `rpcauth=` line is made in Go, as
   Bitcoin Core's `rpcauth.py` does. No shell is run.
 - **State file** is created `0600` in a `0700` directory. It holds heights
   and states only, never secrets. A state file over 16 MiB is refused as
