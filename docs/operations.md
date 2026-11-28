@@ -65,7 +65,8 @@ sudo /usr/local/bin/node-tracker install-service -system -config config.yaml -dr
 
 - creates the `node-tracker` user and group if they are missing;
 - copies the `-config` file to `/etc/node-tracker/config.yaml` (without
-  `-config` it uses the one already there). Every `*_file` secret in the
+  `-config` it uses the one already there). It reads the file once, so
+  the bytes it installs are the ones it validated and checked. Every `*_file` secret in the
   config must be in `/etc/node-tracker/`. The directory gets mode `750`, the
   config and the secrets `640`, all owned by `root:node-tracker`;
 - writes `/etc/systemd/system/node-tracker.service` (the shipped unit, with

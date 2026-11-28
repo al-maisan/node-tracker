@@ -488,6 +488,27 @@ func TestInstallSystem(t *testing.T) {
 	}
 }
 
+// -system installs the bytes it validated: a source changed during the
+// checks does not get in.
+func TestInstallSystemOneRead(t *testing.T) {
+	e := newEnv(t)
+	rootExe(t, e)
+	e.h.Euid = 0
+	src := filepath.Join(e.conf, "node-tracker", "config.yaml")
+	validated := read(t, src)
+	ids := e.h.AccountIDs
+	e.h.AccountIDs = func() (int, []int, error) {
+		write(t, src, "not: [valid\n", 0o600)
+		return ids()
+	}
+	if err := Install(context.Background(), e.h, Options{System: true, Config: src}); err != nil {
+		t.Fatalf("%v\n%s", err, e.out)
+	}
+	if got := read(t, filepath.Join(e.h.EtcDir, "config.yaml")); got != validated {
+		t.Errorf("installed config:\n%s\nwant the validated one:\n%s", got, validated)
+	}
+}
+
 // -system detects the node as the service account will: the system cookie,
 // not the one in the installing user's home or $BITCOIN_DATADIR.
 func TestInstallSystemDetectsAsService(t *testing.T) {
