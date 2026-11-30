@@ -1,8 +1,6 @@
 package config
 
 import (
-	"bufio"
-	"bytes"
 	"cmp"
 	"io"
 	"net/url"
@@ -235,9 +233,8 @@ func parseBitcoinConf(b []byte, chain string) bitcoinConf {
 	type kv struct{ section, key, value string }
 	var kvs []kv
 	section := ""
-	sc := bufio.NewScanner(bytes.NewReader(b))
-	for sc.Scan() {
-		l, _, _ := strings.Cut(sc.Text(), "#")
+	for l := range strings.Lines(string(b)) { // no line length limit; b is capped by readSmall
+		l, _, _ = strings.Cut(l, "#")
 		l = strings.TrimSpace(l)
 		if strings.HasPrefix(l, "[") && strings.HasSuffix(l, "]") {
 			section = strings.TrimSpace(l[1 : len(l)-1])
