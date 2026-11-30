@@ -173,6 +173,8 @@ type file struct {
 	owned bool // root:Account, else the caller's
 	same  bool // set by plan: already has data
 	bak   bool // set by plan: back up the old file
+
+	unmask string // for a unit: the command that unmasks it
 }
 
 func (in *installer) user(ctx context.Context, exe string) error {
@@ -720,6 +722,11 @@ func (in *installer) packaged(files []file) ([]file, error) {
 		return files, nil
 	case same:
 		for _, f := range files {
+			if masked(f.path) {
+				return nil, maskedError(f)
+			}
+		}
+		for _, f := range files {
 			fmt.Fprintf(in.h.Out, "using the packaged %s\n", filepath.Join(dir, filepath.Base(f.path)))
 			if _, err := os.Lstat(f.path); err == nil {
 				fmt.Fprintf(in.h.Out, "warning: %s shadows the packaged unit; remove it, then run install-service again\n", f.path)
@@ -757,6 +764,10 @@ func units(kind, dir string, timer bool, exe string, args []string) ([]file, str
 	if timer {
 		names = append(names, "node-tracker-once.timer")
 	}
+	systemctl := "systemctl"
+	if kind == "user" {
+		systemctl += " --user"
+	}
 	var files []file
 	for _, n := range names {
 		data, err := deploy.Systemd.ReadFile("systemd/" + kind + "/" + n)
@@ -768,7 +779,7 @@ func units(kind, dir string, timer bool, exe string, args []string) ([]file, str
 				return nil, "", fmt.Errorf("%s/%s: %w", kind, n, err)
 			}
 		}
-		files = append(files, file{path: filepath.Join(dir, n), data: data, mode: 0o644})
+		files = append(files, file{path: filepath.Join(dir, n), data: data, mode: 0o644, unmask: systemctl + " unmask " + n})
 	}
 	return files, names[len(names)-1], nil
 }
@@ -877,6 +888,8 @@ func plan(files []file, force bool) error {
 		old, err := fsx.ReadRegular(f.path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
+		case err != nil && f.unmask != "" && masked(f.path):
+			errs = append(errs, maskedError(*f))
 		case err != nil:
 			errs = append(errs, err)
 		case bytes.Equal(old, f.data):
@@ -888,6 +901,16 @@ func plan(files []file, force bool) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// masked: path is a symlink to /dev/null, as systemctl mask makes it.
+func masked(path string) bool {
+	t, err := os.Readlink(path)
+	return err == nil && t == "/dev/null"
+}
+
+func maskedError(f file) error {
+	return fmt.Errorf("%s is masked (a symlink to /dev/null); to install it, unmask it first: %s", f.path, f.unmask)
 }
 
 func (in *installer) apply(files []file) error {
