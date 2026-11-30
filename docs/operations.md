@@ -535,13 +535,17 @@ whatever the state:
 ```text
 🔗 Node sync status
 
+✅ All nodes in sync
+At: 2026-11-01 13:05:00 UTC
+
 orendil
 Network height: 974,085 (esplora:mempool.space)
 ✓ bitcoind:127.0.0.1:8332: 974,085 (0 behind)
-
-✅ All nodes in sync
-At: 2026-11-01 13:05:00 UTC
 ```
+
+The summary comes first: Telegram cuts a message at 4096 characters
+(ending it with "…"), so a report of many targets may lose its last
+targets, never the summary.
 
 Run it hourly from the shipped timer, or from cron. The packages install
 `node-tracker-report.service` and `node-tracker-report.timer`; otherwise
