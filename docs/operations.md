@@ -601,9 +601,9 @@ host.
 - Undelivered alerts are retried on every tick, in order. Each alert shows
   the time of the state change, so late alerts are recognisable.
 - A message the notifier rejects outright is dropped, with an error log,
-  once a later message to the same notifier gets through. It can therefore
-  never block the queue. If every message fails (e.g. a revoked token),
-  nothing is dropped.
+  once a later message to the same notifier gets through, so rejected
+  messages don't hold up the ones behind them. If every message fails
+  (e.g. a revoked token), nothing is dropped.
 - `once` exits with code **1** while any alert is undelivered, so a broken
   alert path shows up as a failed timer unit or a cron error mail. It is
   not silent.

@@ -204,10 +204,11 @@ func (m *Monitor) newnym(ctx context.Context, d *state.Data, t Target, prev heal
 //
 // A permanent failure is either about the channel (bad token: every message
 // fails) or about one message (rejected content). To tell them apart without
-// guessing from error texts, the next event is tried: if it is delivered,
-// the failed one was the message's fault and is dropped, so it can't block
-// the queue forever; if it fails too, the channel is broken and everything
-// is kept.
+// guessing from error texts, the following events are tried: once one is
+// delivered, the failed ones before it were the messages' fault and are
+// dropped, so they can't block the queue forever; if none is delivered, the
+// channel is broken and everything is kept. A broken channel therefore costs
+// one send per pending event and tick.
 func (m *Monitor) Deliver(ctx context.Context, d *state.Data) (pending int) {
 	type done struct {
 		notifier string
@@ -219,7 +220,7 @@ func (m *Monitor) Deliver(ctx context.Context, d *state.Data) (pending int) {
 		wg.Go(func() {
 			var ok []int
 			defer func() { results <- done{name, ok} }()
-			rejected := -1 // index of an event that failed permanently
+			var rejected []int // events that failed permanently since the last delivery
 			for i, p := range d.Outbox {
 				if !slices.Contains(p.Notifiers, name) {
 					continue
@@ -229,16 +230,16 @@ func (m *Monitor) Deliver(ctx context.Context, d *state.Data) (pending int) {
 				case err == nil:
 					m.Log.Info("alert delivered", "notifier", name, "target", p.Event.Target, "to", p.Event.To)
 					ok = append(ok, i)
-					if rejected >= 0 {
-						r := d.Outbox[rejected].Event
+					for _, j := range rejected {
+						r := d.Outbox[j].Event
 						m.Log.Error("dropping alert the notifier rejects", "notifier", name,
 							"target", r.Target, "to", r.To, "at", r.At)
-						ok, rejected = append(ok, rejected), -1
 					}
-				case notify.IsPermanent(err) && rejected < 0:
+					ok, rejected = append(ok, rejected...), nil
+				case notify.IsPermanent(err):
 					m.Log.Error("alert rejected, trying the next one", "notifier", name,
 						"target", p.Event.Target, "to", p.Event.To, "err", err)
-					rejected = i
+					rejected = append(rejected, i)
 				default:
 					m.Log.Error("alert delivery failed, will retry next tick", "notifier", name,
 						"target", p.Event.Target, "to", p.Event.To, "err", err)
