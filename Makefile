@@ -30,8 +30,9 @@ push-image:
 test-image:
 	scripts/image_test.sh
 
-# Sets the version of the download examples in the docs: make doc-version
-# V=1.2.3, before tagging v1.2.3. 'make release' refuses stale ones.
+# Sets the version of the download examples in the docs and of the compose
+# default image: make doc-version V=1.2.3, before tagging v1.2.3.
+# 'make release' refuses stale ones.
 doc-version:
 	scripts/doc-version.sh set '$(V)'
 

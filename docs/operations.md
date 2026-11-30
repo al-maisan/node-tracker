@@ -246,7 +246,9 @@ notifiers:
 
 [deploy/compose](../deploy/compose) (also in the release archive) has a
 Compose file with a read-only root, no capabilities and
-`no-new-privileges`. Put it in a directory with `config.yaml` and a
+`no-new-privileges`. It runs the image of its own release (`:v1.2.3`, not
+`:latest`), so `docker compose pull` never upgrades behind your back and
+every host on the same file runs the same version. Put it in a directory with `config.yaml` and a
 `secrets/` directory with one file per secret:
 
 ```sh
@@ -300,9 +302,11 @@ docker compose up -d
   `once -config /config/config.yaml -state /state/state.json` (without
   `-state` it fails on the read-only root).
 - **Logs:** `docker compose logs -f`.
-- **Upgrades:** `docker compose pull && docker compose up -d`. To pin a
-  release, set `NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3`,
-  or `…@sha256:<digest>` for the exact image.
+- **Upgrades:** copy `compose.yaml` of the new release archive (or set
+  `NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3`), then
+  `docker compose pull && docker compose up -d`. `NODE_TRACKER_IMAGE`
+  also takes `…@sha256:<digest>` for the exact image, or `…:latest` to
+  follow the newest release.
 - **Trust:** the image itself is not signed, but anyone can rebuild it
   from the signed archives and get the same digest; see
   [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
