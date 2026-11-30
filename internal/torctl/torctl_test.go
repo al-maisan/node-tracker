@@ -311,3 +311,16 @@ func TestLoopbackOnly(t *testing.T) {
 		t.Errorf("localhost: %v", err)
 	}
 }
+
+func TestPrintable(t *testing.T) {
+	if got := printable("a\x1b[2J\u009b31mb\x07"); got != "a?[2J?31mb?" {
+		t.Errorf("control characters: got %q", got)
+	}
+	got := printable(strings.Repeat("x", 199) + strings.Repeat("é", 5))
+	if want := strings.Repeat("x", 199) + "…"; got != want {
+		t.Errorf("clip: got %q, want %q", got, want)
+	}
+	if s := strings.Repeat("y", 200); printable(s) != s {
+		t.Error("200 bytes clipped")
+	}
+}

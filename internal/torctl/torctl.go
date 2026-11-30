@@ -22,8 +22,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/al-maisan/node-tracker/internal/fsx"
+	"github.com/al-maisan/node-tracker/internal/term"
 )
 
 const (
@@ -280,16 +282,16 @@ func mac(key string, msg []byte) []byte {
 	return h.Sum(nil)
 }
 
-// printable clips text from the control port and drops control characters.
+// printable makes text from the control port safe to print, as
+// term.Printable, and clips it to about 200 bytes on a rune boundary.
 func printable(s string) string {
-	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return -1
-		}
-		return r
-	}, s)
+	s = term.Printable(s)
 	if len(s) > 200 {
-		s = s[:200] + "…"
+		i := 200
+		for !utf8.RuneStart(s[i]) {
+			i--
+		}
+		s = s[:i] + "…"
 	}
 	return s
 }
