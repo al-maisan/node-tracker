@@ -1417,6 +1417,10 @@ func (w *wizard) finish(ctx context.Context, a *answers, path string, root bool)
 				return exitFailure, err
 			}
 		}
+	} else if root {
+		if err := w.fixDir(dir, gid); err != nil {
+			return exitFailure, err
+		}
 	}
 	// Validate the config as the commands will load it, with the secrets in
 	// temporary files, before any file is replaced — and before it is
@@ -1503,6 +1507,40 @@ func (w *wizard) finish(ctx context.Context, a *answers, path string, root bool)
 		fmt.Fprintln(w.out, "The chat was tested above: setup sent the test message.")
 	}
 	return w.offerService(ctx, path, root, files[len(files)-1].bak)
+}
+
+// fixDir gives the existing config directory of the system service the
+// mode and owner finish creates it with, as install-service does, before
+// any secret goes in. gid -1 leaves the group alone.
+func (w *wizard) fixDir(dir string, gid int) error {
+	if fi, err := os.Lstat(dir); err == nil && !fi.IsDir() {
+		return fmt.Errorf("%s must be a directory, not a symlink or a file", dir)
+	}
+	fd, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer fd.Close()
+	fi, err := fd.Stat()
+	if err != nil {
+		return err
+	}
+	uid := os.Geteuid()
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && fi.Mode().Perm() == 0o750 && int(st.Uid) == uid && (gid == -1 || int(st.Gid) == gid) {
+		return nil
+	}
+	if err := fd.Chown(uid, gid); err != nil {
+		return err
+	}
+	if err := fd.Chmod(0o750); err != nil {
+		return err
+	}
+	who := ""
+	if gid != -1 {
+		who = " root:" + service.Account
+	}
+	fmt.Fprintf(w.out, "set %s to 0750%s (was %04o)\n", dir, who, fi.Mode().Perm())
+	return nil
 }
 
 // checkService runs, as root and before anything is written, the check of
