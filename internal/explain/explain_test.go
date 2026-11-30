@@ -63,26 +63,26 @@ func TestNode(t *testing.T) {
 }
 
 func TestText(t *testing.T) {
-	for msg, want := range map[string]string{
-		`Post "http://127.0.0.1:1": dial tcp 127.0.0.1:1: connect: connection refused`:                                                     "nothing answers at 127.0.0.1:1",
-		`Post "http://x": proxyconnect tcp: dial tcp 10.0.0.1:3128: connect: connection refused`:                                           "the proxy at 10.0.0.1:3128 does not answer",
-		`Post "http://x.onion:8332": socks connect tcp 127.0.0.1:9050->x.onion:8332: dial tcp 127.0.0.1:9050: connect: connection refused`: "the proxy at 127.0.0.1:9050 does not answer; for .onion: is Tor running?",
-		`socks connect tcp 127.0.0.1:9050->x.onion:8332: unknown error general SOCKS server failure`:                                       "is that Tor service up",
-		`Post "http://127.0.0.1:8332": context deadline exceeded`:                                                                          "no answer in time",
-		`Get "https://nope.example": dial tcp: lookup nope.example: no such host`:                                                          "unknown host name",
-		`read cookie file: open /c: no such file or directory`:                                                                             "the cookie file is missing",
-		`read cookie file: open /c: permission denied`:                                                                                     "may not read the cookie file",
-		"read cookie file (path not shown: it may be the secret itself): permission denied":                                                "may not read the cookie file",
-		"read cookie file /c: no such file or directory":                                                                                   "the cookie file is missing",
-		`rpc auth failed (HTTP 401)`:          "wrong RPC username/password",
-		`rpc auth failed (HTTP 403)`:          "rpcallowip",
-		`rpc error -28: Loading block index…`: "bitcoind is starting",
-		`Get "https://x": tls: failed to verify certificate: x509: certificate signed by unknown authority`: "not trusted",
-		`HTTP 429`:        "rate limited",
-		`rpc error -1: x`: "",
+	for _, tc := range []struct{ msg, want string }{
+		{`Post "http://127.0.0.1:1": dial tcp 127.0.0.1:1: connect: connection refused`, "nothing answers at 127.0.0.1:1"},
+		{`Post "http://x": proxyconnect tcp: dial tcp 10.0.0.1:3128: connect: connection refused`, "the proxy at 10.0.0.1:3128 does not answer"},
+		{`Post "http://x.onion:8332": socks connect tcp 127.0.0.1:9050->x.onion:8332: dial tcp 127.0.0.1:9050: connect: connection refused`, "the proxy at 127.0.0.1:9050 does not answer; for .onion: is Tor running?"},
+		{`socks connect tcp 127.0.0.1:9050->x.onion:8332: unknown error general SOCKS server failure`, "is that Tor service up"},
+		{`Post "http://127.0.0.1:8332": context deadline exceeded`, "no answer in time"},
+		{`Get "https://nope.example": dial tcp: lookup nope.example: no such host`, "unknown host name"},
+		{`read cookie file: open /c: no such file or directory`, "the cookie file is missing"},
+		{`read cookie file: open /c: permission denied`, "may not read the cookie file"},
+		{"read cookie file (path not shown: it may be the secret itself): permission denied", "may not read the cookie file"},
+		{"read cookie file /c: no such file or directory", "the cookie file is missing"},
+		{`rpc auth failed (HTTP 401)`, "wrong RPC username/password"},
+		{`rpc auth failed (HTTP 403)`, "rpcallowip"},
+		{`rpc error -28: Loading block index…`, "bitcoind is starting"},
+		{`Get "https://x": tls: failed to verify certificate: x509: certificate signed by unknown authority`, "not trusted"},
+		{`HTTP 429`, "rate limited"},
+		{`rpc error -1: x`, ""},
 	} {
-		if got := Text(msg); want == "" && got != "" || !strings.Contains(got, want) {
-			t.Errorf("Text(%q) = %q, want %q", msg, got, want)
+		if got := Text(tc.msg); tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
+			t.Errorf("Text(%q) = %q, want %q", tc.msg, got, tc.want)
 		}
 	}
 }

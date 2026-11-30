@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/al-maisan/node-tracker/internal/fsx"
 	"github.com/al-maisan/node-tracker/internal/health"
 	"github.com/al-maisan/node-tracker/internal/notify"
 )
@@ -79,6 +80,24 @@ func TestCorruptIsAnError(t *testing.T) {
 				t.Fatal("want error")
 			}
 		})
+	}
+}
+
+func TestOversizedIsAnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, maxSize+1); err != nil { // sparse
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Load(); !errors.Is(err, fsx.ErrTooLarge) {
+		t.Fatalf("err = %v, want ErrTooLarge", err)
 	}
 }
 
