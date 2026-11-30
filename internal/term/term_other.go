@@ -1,7 +1,7 @@
 //go:build !(linux || darwin || freebsd || netbsd || openbsd || dragonfly)
 
 // Package term turns off the echo of a terminal, so a secret can be typed
-// without showing it. This OS is not supported: setup needs
+// without showing it, and makes untrusted text safe to print. This OS is not supported: setup needs
 // -non-interactive there.
 package term
 
