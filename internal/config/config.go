@@ -259,7 +259,7 @@ func (c *Config) validate(v *validator, env Env) {
 			v.bad("name", c.Name, "%v", err)
 		}
 	}
-	c.StateFile = expandHome(c.StateFile)
+	c.StateFile = ExpandHome(c.StateFile)
 	if c.StateFile != "" && !filepath.IsAbs(c.StateFile) {
 		v.bad("state_file", c.StateFile, "must be an absolute path or start with ~/")
 	}
@@ -414,7 +414,7 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 
 	switch e.Kind {
 	case KindBitcoind:
-		e.CookieFile = expandHome(e.CookieFile)
+		e.CookieFile = ExpandHome(e.CookieFile)
 		e.HideCookie = e.CookieFile != "" && !ShownPath(e.CookieFile)
 		if e.CookieFile != "" && !filepath.IsAbs(e.CookieFile) {
 			v.badPath(p+".cookie_file", e.CookieFile, "cookie")
@@ -598,7 +598,7 @@ func resolveSecret(v *validator, p, file, env string) Secret {
 		v.errf(p, "set either %s_file or %s_env, not both", base(p), base(p))
 		return ""
 	case file != "":
-		if file = expandHome(file); !filepath.IsAbs(file) {
+		if file = ExpandHome(file); !filepath.IsAbs(file) {
 			v.badPath(p+"_file", file, "secret")
 			return ""
 		}
@@ -750,8 +750,8 @@ func badHost(host string) string {
 	return ""
 }
 
-// expandHome replaces a leading "~/" with the user's home directory.
-func expandHome(p string) string {
+// ExpandHome replaces a leading "~/" with the user's home directory.
+func ExpandHome(p string) string {
 	if !strings.HasPrefix(p, "~/") {
 		return p
 	}

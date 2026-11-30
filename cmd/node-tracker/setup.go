@@ -179,6 +179,7 @@ func setupCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "setup: %s need -non-interactive\n", strings.Join(answers, ", "))
 		return exitUsage
 	}
+	o.config = config.ExpandHome(o.config) // as in the YAML
 	// -rpc-password-file and -token-file stay as given: readSecret must see
 	// whether a pasted secret is in their place (config.ShownPath).
 	for _, p := range []*string{&o.config, &o.cookieFile} {
@@ -256,6 +257,13 @@ func (w *wizard) run(ctx context.Context) (int, error) {
 	// puts them next to the config.
 	if root && path != "" && filepath.Dir(path) != filepath.Clean(w.etcDir) {
 		return exitUsage, fmt.Errorf("-config %s: as root, setup writes the system service's config, which goes in %s; leave out -config, or run setup as your user", path, w.etcDir)
+	}
+	// install-service takes only such a -config: refuse it before anything
+	// is written.
+	if path != "" && w.goos != "darwin" {
+		if err := service.CheckPath(path); err != nil {
+			return exitUsage, fmt.Errorf("-config: %w (install-service needs that)", err)
+		}
 	}
 	if path == "" {
 		path = filepath.Join(w.etcDir, "config.yaml")
