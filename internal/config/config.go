@@ -151,21 +151,36 @@ func Load(path string) (*Config, []string, error) { return LoadEnv(path, SystemE
 // Every problem is reported in one joined error. Warnings are non-fatal
 // findings, such as a secret file readable by others.
 func LoadEnv(path string, env Env) (*Config, []string, error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, NoConfigError{path, err}
-	}
+	raw, err := Read(path)
 	if err != nil {
 		return nil, nil, err
+	}
+	return Parse(path, raw, env)
+}
+
+// Read reads the config file at path, which must be at most 1 MiB. A
+// missing file is a NoConfigError.
+func Read(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, NoConfigError{path, err}
+	}
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if len(raw) > maxConfigSize {
-		return nil, nil, fmt.Errorf("%s: larger than %d bytes", path, maxConfigSize)
+		return nil, fmt.Errorf("%s: larger than %d bytes", path, maxConfigSize)
 	}
+	return raw, nil
+}
+
+// Parse is LoadEnv for raw, the contents of the config file at path.
+func Parse(path string, raw []byte, env Env) (*Config, []string, error) {
 	var c Config
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
