@@ -94,9 +94,9 @@ func OpenRegular(path string) (*os.File, error) {
 }
 
 // ReadSmall reads path, which must be (or link to) a regular file of at
-// most max bytes; it is for secrets and cookies. It opens with OpenRegular
-// and reads at most max+1 bytes, so /dev/zero or a huge file can't exhaust
-// memory. ErrNotRegular and ErrTooLarge don't name the path.
+// most max bytes; it is for secrets, cookies and the state file. It opens
+// with OpenRegular and reads at most max+1 bytes, so /dev/zero or a huge
+// file can't exhaust memory. ErrNotRegular and ErrTooLarge don't name the path.
 func ReadSmall(path string, max int64) ([]byte, error) {
 	f, err := OpenRegular(path)
 	if err != nil {
@@ -120,7 +120,7 @@ func ReadRegular(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file (a masked unit is a symlink to /dev/null)", path)
+		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	return os.ReadFile(path)
 }

@@ -107,6 +107,9 @@ func TestReport(t *testing.T) {
 	at := time.Date(2026, 11, 1, 13, 5, 0, 0, time.UTC)
 	ok := Row{Target: "orendil", Observation: health.Observation{State: health.OK, NodeSource: "bitcoind:127.0.0.1:8332", Node: 938266, Tip: 938266, TipFrom: "esplora:mempool.space"}}
 	m := Report(at, []Row{ok})
+	if want := "✅ All nodes in sync\nAt: 2026-11-01 13:05:00 UTC\n\norendil\n"; !strings.HasPrefix(m.Body, want) || strings.HasSuffix(m.Body, "\n") {
+		t.Errorf("body %q: want prefix %q and no trailing newline", m.Body, want)
+	}
 	for _, w := range []string{"orendil\n", "Network height: 938,266 (esplora:mempool.space)", "✓ bitcoind:127.0.0.1:8332: 938,266 (0 behind)", "✅ All nodes in sync"} {
 		if !strings.Contains(m.Body, w) {
 			t.Errorf("body %q missing %q", m.Body, w)
@@ -116,6 +119,9 @@ func TestReport(t *testing.T) {
 	down := Row{Target: "c", Observation: health.Observation{State: health.NodeDown, Err: "refused"}}
 	noref := Row{Target: "d", Observation: health.Observation{State: health.NoReference, NodeSource: "m", Node: 7, Tip: 7, Err: "timeout"}}
 	m = Report(at, []Row{ok, lag, down, noref})
+	if !strings.HasPrefix(m.Body, "⚠️ 3 of 4 nodes need attention\nAt: ") {
+		t.Errorf("body %q must start with the summary", m.Body)
+	}
 	for _, w := range []string{"✗ n: 10 (5 behind)", "✗ node unreachable: refused", "✗ m: 7 (0 behind)", "⚠️ 3 of 4 nodes need attention"} {
 		if !strings.Contains(m.Body, w) {
 			t.Errorf("body %q missing %q", m.Body, w)

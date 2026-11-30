@@ -338,6 +338,8 @@ Print the files and commands, change nothing.
 .B \-force
 Replace a changed unit or configuration, keeping the old one as
 .IR .bak .
+A masked unit is never replaced; unmask it first with
+.BR "systemctl unmask" .
 .SH EXIT STATUS
 .TP
 .B 0

@@ -173,6 +173,8 @@ type file struct {
 	owned bool // root:Account, else the caller's
 	same  bool // set by plan: already has data
 	bak   bool // set by plan: back up the old file
+
+	unmask string // for a unit: the command that unmasks it
 }
 
 func (in *installer) user(ctx context.Context, exe string) error {
@@ -188,7 +190,7 @@ func (in *installer) user(ctx context.Context, exe string) error {
 			return err
 		}
 	}
-	if _, err := in.loadConfig(path); err != nil {
+	if _, _, err := in.loadConfig(path); err != nil {
 		return err
 	}
 	dir, err := config.DefaultConfigDir()
@@ -233,7 +235,8 @@ func (in *installer) system(ctx context.Context, exe string) error {
 	if src != "" {
 		load = src
 	}
-	cfg, err := in.loadConfig(load)
+	// One read: the bytes installed are the ones validated and checked.
+	cfg, raw, err := in.loadConfig(load)
 	if err != nil {
 		if src == "" && errors.Is(err, fs.ErrNotExist) {
 			return usagef("no config at %s; pass the config to install with -config", dst)
@@ -242,9 +245,7 @@ func (in *installer) system(ctx context.Context, exe string) error {
 	}
 	cf := file{path: dst, mode: 0o640, owned: true}
 	if src != "" {
-		if cf.data, err = os.ReadFile(src); err != nil {
-			return err
-		}
+		cf.data = raw
 	}
 	secrets, err := secretFiles(cfg, in.h.EtcDir)
 	if err != nil {
@@ -306,19 +307,24 @@ func (in *installer) account(ctx context.Context) error {
 	return nil
 }
 
-// loadConfig validates the config the service will use, detecting the
-// local bitcoind as the service will: the system service has no home.
-func (in *installer) loadConfig(path string) (*config.Config, error) {
+// loadConfig reads and validates the config the service will use, detecting
+// the local bitcoind as the service will: the system service has no home. It
+// returns the config and the bytes it was parsed from.
+func (in *installer) loadConfig(path string) (*config.Config, []byte, error) {
 	env := config.SystemEnv()
 	if in.o.System {
 		env = in.h.ServiceEnv
 	}
-	cfg, warns, err := config.LoadEnv(path, env)
+	raw, err := config.Read(path)
+	if err != nil {
+		return nil, nil, UsageError{err}
+	}
+	cfg, warns, err := config.Parse(path, raw, env)
 	for _, w := range warns {
 		fmt.Fprintf(in.h.Out, "config warning: %s\n", w)
 	}
 	if err != nil {
-		return nil, UsageError{err}
+		return nil, nil, UsageError{err}
 	}
 	// Not an error: a drop-in may set the variable.
 	edit := "systemctl --user edit node-tracker"
@@ -335,7 +341,7 @@ func (in *installer) loadConfig(path string) (*config.Config, error) {
 			fmt.Fprintf(in.h.Out, "config warning: %s: password_env: the service does not get this shell's environment; use password_file, or set the variable in a drop-in (%s: Environment= or EnvironmentFile=), or the service won't start\n", e.Name, edit)
 		}
 	}
-	return cfg, nil
+	return cfg, raw, nil
 }
 
 func endpoints(cfg *config.Config) []config.Endpoint {
@@ -720,6 +726,11 @@ func (in *installer) packaged(files []file) ([]file, error) {
 		return files, nil
 	case same:
 		for _, f := range files {
+			if masked(f.path) {
+				return nil, maskedError(f)
+			}
+		}
+		for _, f := range files {
 			fmt.Fprintf(in.h.Out, "using the packaged %s\n", filepath.Join(dir, filepath.Base(f.path)))
 			if _, err := os.Lstat(f.path); err == nil {
 				fmt.Fprintf(in.h.Out, "warning: %s shadows the packaged unit; remove it, then run install-service again\n", f.path)
@@ -757,6 +768,10 @@ func units(kind, dir string, timer bool, exe string, args []string) ([]file, str
 	if timer {
 		names = append(names, "node-tracker-once.timer")
 	}
+	systemctl := "systemctl"
+	if kind == "user" {
+		systemctl += " --user"
+	}
 	var files []file
 	for _, n := range names {
 		data, err := deploy.Systemd.ReadFile("systemd/" + kind + "/" + n)
@@ -768,7 +783,7 @@ func units(kind, dir string, timer bool, exe string, args []string) ([]file, str
 				return nil, "", fmt.Errorf("%s/%s: %w", kind, n, err)
 			}
 		}
-		files = append(files, file{path: filepath.Join(dir, n), data: data, mode: 0o644})
+		files = append(files, file{path: filepath.Join(dir, n), data: data, mode: 0o644, unmask: systemctl + " unmask " + n})
 	}
 	return files, names[len(names)-1], nil
 }
@@ -877,6 +892,8 @@ func plan(files []file, force bool) error {
 		old, err := fsx.ReadRegular(f.path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
+		case err != nil && f.unmask != "" && masked(f.path):
+			errs = append(errs, maskedError(*f))
 		case err != nil:
 			errs = append(errs, err)
 		case bytes.Equal(old, f.data):
@@ -888,6 +905,16 @@ func plan(files []file, force bool) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// masked: path is a symlink to /dev/null, as systemctl mask makes it.
+func masked(path string) bool {
+	t, err := os.Readlink(path)
+	return err == nil && t == "/dev/null"
+}
+
+func maskedError(f file) error {
+	return fmt.Errorf("%s is masked (a symlink to /dev/null); to install it, unmask it first: %s", f.path, f.unmask)
 }
 
 func (in *installer) apply(files []file) error {

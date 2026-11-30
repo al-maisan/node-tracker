@@ -248,6 +248,7 @@ func TestParseBitcoinConf(t *testing.T) {
 		{"unknown chain", "chain=litecoin\n", bitcoinConf{chain: ChainMain}},
 		{"cookie file, top level for every chain", "signet=1\nrpccookiefile=/c\ndatadir=/d\n", bitcoinConf{chain: ChainSignet, cookieFile: "/c", datadir: "/d"}},
 		{"cookie file in section wins", "signet=1\nrpccookiefile=/c\n[signet]\nrpccookiefile=/s\n", bitcoinConf{chain: ChainSignet, cookieFile: "/s"}},
+		{"line over 64 KiB", "rpcport=8400\n#" + strings.Repeat("x", 100<<10) + "\nrpccookiefile=/c\r\n", bitcoinConf{chain: ChainMain, rpcport: "8400", cookieFile: "/c"}},
 		{"unknown keys", "server=1\nrpcuser=u\nrpcpassword=hunter2\nfoo\n[weird]\n", bitcoinConf{chain: ChainMain}},
 	}
 	for _, tt := range tests {
