@@ -29,7 +29,11 @@ func TestNotify(t *testing.T) {
 		{"rate limited", 429, `{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":7}}`, true, false, 7 * time.Second},
 		{"server error", 502, `bad gateway`, true, false, 0},
 		{"bad token", 401, `{"ok":false,"description":"Unauthorized"}`, true, true, 0},
-		{"ok false on 200", 200, `{"ok":false}`, true, true, 0},
+		{"ok false on 200", 200, `{"ok":false}`, true, false, 0},
+		{"request timeout", 408, `timeout`, true, false, 0},
+		{"not found", 404, `<html>not found</html>`, true, false, 0},
+		{"bad request", 400, `{"ok":false,"description":"Bad Request: chat not found"}`, true, true, 0},
+		{"blocked", 403, `{"ok":false,"description":"Forbidden: bot was blocked by the user"}`, true, true, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,6 +91,25 @@ func TestLongMessageIsTruncated(t *testing.T) {
 	plain := strings.NewReplacer("<b>", "", "</b>", "").Replace(text)
 	if n := utf16Len(plain); n > maxText || n < maxText-1 || !strings.HasSuffix(text, "…") {
 		t.Fatalf("utf16 len = %d", n)
+	}
+}
+
+func TestLongSubjectIsTruncated(t *testing.T) {
+	var text string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		text = p["text"].(string)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	m := notify.Message{Subject: strings.Repeat("s", 5000), Body: "body"}
+	if err := New("tg", srv.URL, token, "1", httpx.NewClient()).Send(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	want := "<b>" + strings.Repeat("s", maxSubject-1) + "…</b>\n\nbody"
+	if text != want {
+		t.Fatalf("text = %.80q… (len %d)", text, len(text))
 	}
 }
 
