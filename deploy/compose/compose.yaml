@@ -11,7 +11,7 @@ services:
   node-tracker:
     # The release of this file; another one with
     # NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3
-    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:v1.5.2}
+    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:v1.6.0}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
