@@ -734,6 +734,24 @@ func TestInstallSystemCookie(t *testing.T) {
 	}
 }
 
+// A cookie path from another user's bitcoind reaches root's terminal (sudo
+// setup): its control characters are shown as ?.
+func TestCheckCookiesPrintable(t *testing.T) {
+	e := newEnv(t)
+	e.h.AccountIDs = func() (int, []int, error) { return 99999, nil, nil }
+	dir := filepath.Join(t.TempDir(), "\x1b[2J\nok\u009b")
+	mkdir(t, dir, 0o700)
+	cookie := filepath.Join(dir, ".cookie")
+	write(t, cookie, "__cookie__:x", 0o600)
+	for _, c := range []string{cookie, filepath.Join(dir, "missing")} {
+		cfg := &config.Config{Targets: []config.Target{{Name: "btc", Node: config.Endpoint{Kind: config.KindBitcoind, URL: "http://127.0.0.1:8332", CookieFile: c}}}}
+		err := CheckCookies(e.h, cfg)
+		if err == nil || !strings.Contains(err.Error(), "?[2J?ok?") || strings.ContainsAny(err.Error(), "\x1b\u009b") {
+			t.Errorf("%q: err = %q", c, err)
+		}
+	}
+}
+
 func TestInstallSystemPackaged(t *testing.T) {
 	e := newEnv(t)
 	rootExe(t, e)

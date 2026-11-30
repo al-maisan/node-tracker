@@ -22,6 +22,7 @@ import (
 
 	"github.com/al-maisan/node-tracker/deploy"
 	"github.com/al-maisan/node-tracker/internal/config"
+	"github.com/al-maisan/node-tracker/internal/explain"
 	"github.com/al-maisan/node-tracker/internal/fsx"
 	"github.com/al-maisan/node-tracker/internal/torctl"
 )
@@ -388,11 +389,14 @@ func (in *installer) checkCookies(cfg *config.Config) error {
 		if e.CookieFile == "" {
 			continue
 		}
+		// The path may come from another user's bitcoind (setup's
+		// detection, run as root): it is shown without control characters.
+		shown := explain.Printable(e.CookieFile)
 		// Both the path as written and where its symlinks lead must be
 		// outside ProtectHome's dirs.
 		hidden := func(p string) error {
 			if d, ok := inProtectedHome(p); ok {
-				return usagef("%s: cookie_file %s: the system service can't read it under %s (ProtectHome=yes); point bitcoind's rpccookiefile outside it, or use username and password_file", e.Name, e.CookieFile, d)
+				return usagef("%s: cookie_file %s: the system service can't read it under %s (ProtectHome=yes); point bitcoind's rpccookiefile outside it, or use username and password_file", e.Name, shown, d)
 			}
 			return nil
 		}
@@ -400,18 +404,18 @@ func (in *installer) checkCookies(cfg *config.Config) error {
 			return err
 		}
 		if _, err := os.Stat(e.CookieFile); errors.Is(err, fs.ErrNotExist) {
-			return usagef("%s: cookie_file %s does not exist; start bitcoind first, so its access can be checked", e.Name, e.CookieFile)
+			return usagef("%s: cookie_file %s does not exist; start bitcoind first, so its access can be checked", e.Name, shown)
 		}
 		real, err := filepath.EvalSymlinks(e.CookieFile)
 		if err != nil {
-			return err
+			return errors.New(explain.Printable(err.Error()))
 		}
 		if err := hidden(real); err != nil {
 			return err
 		}
 		bs, gid, err := blockers(e.CookieFile, uid, gids)
 		if err != nil {
-			return err
+			return errors.New(explain.Printable(err.Error()))
 		}
 		if len(bs) == 0 {
 			continue
@@ -628,7 +632,11 @@ func cookieError(path string, uid int, gids []int, gid int) error {
 	joined := append(slices.Clone(gids), gid)
 	bs, _, err := blockers(path, uid, joined)
 	if err != nil {
-		return err
+		return errors.New(explain.Printable(err.Error()))
+	}
+	path = explain.Printable(path) // see checkCookies
+	for i := range bs {
+		bs[i].path = explain.Printable(bs[i].path)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "the service can't read bitcoind's cookie %s.\n", path)

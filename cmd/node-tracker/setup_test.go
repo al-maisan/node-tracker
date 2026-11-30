@@ -1342,6 +1342,32 @@ func TestSetupUserNodeCookieStep6(t *testing.T) {
 	}
 }
 
+// A cookie path comes from files and processes of other users: as root,
+// its control characters are shown as ?, not sent to the terminal.
+func TestSetupUserNodeHintPrintable(t *testing.T) {
+	const cookie = "/mnt/\x1b[2J\rok\n\u009b/.cookie"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ft := newFakeTerm(t, turn{prompt: "Stop here? [Y/n] ", answer: "n"}, turn{prompt: "Node RPC URL [http://127.0.0.1:38332]: "},
+		turn{prompt: "Use bitcoind's cookie file for auth? [Y/n] "}, turn{prompt: "Cookie file [/mnt/?[2J?ok??/.cookie]: ", do: cancel})
+	h, _ := fakeSetup(t, newFakeTG(t), ft)
+	h.euid = 0
+	h.userNodes = func() []userNode {
+		return []userNode{{"bob", "http://127.0.0.1:38332", cookie, false, fsx.FileOwner{}}, {"eve", "http://127.0.0.1:8332", "/home/eve/\x1b]0;x\a.cookie", true, fsx.FileOwner{}}}
+	}
+	runSetup(ctx, ft, "setup")
+	ft.done()
+	out := ft.transcript()
+	for _, want := range []string{"with the cookie /mnt/?[2J?ok??/.cookie.\n", "give the cookie /mnt/?[2J?ok??/.cookie;", "can't read /home/eve/?]0;x?.cookie:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if strings.ContainsAny(out, "\x1b\r\a\u009b") {
+		t.Errorf("control characters in\n%q", out)
+	}
+}
+
 func TestUserNodes(t *testing.T) {
 	proc, homes, data := t.TempDir(), t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(homes, "bob"), 0o755)
