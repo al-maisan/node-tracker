@@ -404,7 +404,8 @@ are set are used as they are.
   printed. The `rpcauth=` line is made in Go, as
   Bitcoin Core's `rpcauth.py` does. No shell is run.
 - **State file** is created `0600` in a `0700` directory. It holds heights
-  and states only, never secrets.
+  and states only, never secrets. A state file over 16 MiB is refused as
+  corrupt instead of being read into memory.
 
 ## 7. Observability
 

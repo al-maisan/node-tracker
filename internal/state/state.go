@@ -15,11 +15,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/al-maisan/node-tracker/internal/fsx"
 	"github.com/al-maisan/node-tracker/internal/health"
 	"github.com/al-maisan/node-tracker/internal/notify"
 )
 
 const version = 1
+
+// maxSize caps the state file read by Load, far above any real state (a few
+// KiB per target, an outbox capped per notifier), so a corrupt or padded
+// file can't exhaust memory.
+const maxSize = 16 << 20
 
 // ErrLocked means another node-tracker holds the state file.
 var ErrLocked = errors.New("state file is locked by another node-tracker process")
@@ -108,11 +114,14 @@ func (s *Store) Close() error { return s.lock.Close() }
 
 // Load reads the state. A missing file yields empty state; a corrupt or
 // unknown-version file is an error, never silently reset, because a reset
-// could repeat or swallow alerts.
+// could repeat or swallow alerts. So is a file larger than maxSize.
 func (s *Store) Load() (*Data, error) {
-	b, err := os.ReadFile(s.path)
+	b, err := fsx.ReadSmall(s.path, maxSize)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &Data{Version: version, Targets: map[string]health.Target{}}, nil
+	}
+	if errors.Is(err, fsx.ErrTooLarge) || errors.Is(err, fsx.ErrNotRegular) {
+		return nil, fmt.Errorf("state file %s is corrupt (fix or delete it): %w", s.path, err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read state: %w", err)
