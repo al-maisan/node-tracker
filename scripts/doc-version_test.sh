@@ -10,7 +10,7 @@ check() { # check <name> <want> <got>
 }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/docs"
+mkdir -p "$tmp/docs" "$tmp/deploy/compose"
 dv() { DOC_ROOT=$tmp "$dir/scripts/doc-version.sh" "$@" 2>/dev/null; }
 
 cat >"$tmp/README.md" <<'EOF'
@@ -21,6 +21,10 @@ amd64, arm64, armhf; from v1.1.0 on. (example: v1.2.0 on a Pi):
 sudo apt install ./node-tracker_1.2.0-1_arm64.deb
 tar -xzf node-tracker_1.2.0_linux_amd64.tar.gz && sudo install -m 755 node-tracker_1.2.0_linux_amd64/node-tracker /usr/local/bin/
 `node-tracker_1.2.0-1_arm64.deb: OK`; image ghcr.io/al-maisan/node-tracker:v1.2.3
+EOF
+cat >"$tmp/deploy/compose/compose.yaml" <<'EOF'
+    # NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3
+    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:v1.2.0}
 EOF
 
 dv check 1.2.0
@@ -37,15 +41,22 @@ sudo apt install ./node-tracker_1.3.2-1_arm64.deb
 tar -xzf node-tracker_1.3.2_linux_amd64.tar.gz && sudo install -m 755 node-tracker_1.3.2_linux_amd64/node-tracker /usr/local/bin/
 `node-tracker_1.3.2-1_arm64.deb: OK`; image ghcr.io/al-maisan/node-tracker:v1.2.3'
 check "install.md: examples set, history and placeholder kept" "$want" "$(cat "$tmp/docs/install.md")"
+want='    # NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3
+    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:v1.3.2}'
+check "compose: default set, placeholder kept" "$want" "$(cat "$tmp/deploy/compose/compose.yaml")"
 printf 'example: v1.3.2\nexample: v1.3.1.\n' >"$tmp/README.md"
 dv set 1.3.3
 check "set at a line end and before a dot" "$(printf 'example: v1.3.3\nexample: v1.3.3.')" "$(cat "$tmp/README.md")"
 dv check 1.3.3
 check "check at a line end" 0 $?
-: >"$tmp/README.md"
 : >"$tmp/docs/install.md"
 dv check 1.3.3
-check "no example at all fails" 1 $?
+check "a file without an example fails" 1 $?
+sed -i 's/:v[0-9.]*}/:latest}/' "$tmp/deploy/compose/compose.yaml"
+echo 'example: v1.3.2' >"$tmp/docs/install.md"
+echo 'example: v1.3.2' >"$tmp/README.md"
+dv check 1.3.2
+check "compose at latest fails" 1 $?
 echo 'example: v1.3.3' >"$tmp/README.md"
 rm "$tmp/docs/install.md"
 dv check 1.3.3

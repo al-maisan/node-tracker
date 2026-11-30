@@ -20,6 +20,7 @@ import (
 
 const (
 	maxText        = 4096 // Telegram's limit, in UTF-16 code units after entity parsing
+	maxSubject     = 256  // keeps room for the body whatever the subject
 	maxBody        = 64 << 10
 	maxUpdatesBody = 1 << 20 // up to 100 updates of up to 4096 characters
 )
@@ -53,17 +54,22 @@ type apiResponse struct {
 // Errors of Bot have no "telegram:" prefix: callers name the notifier.
 func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 	// The limit applies to the unescaped text, measured in UTF-16 units.
-	text := truncate(m.Body, maxText-utf16Len(m.Subject)-2)
+	subject := truncate(m.Subject, maxSubject)
+	text := truncate(m.Body, maxText-utf16Len(subject)-2)
 	payload, err := json.Marshal(map[string]any{
 		"chat_id":                  b.chatID,
-		"text":                     "<b>" + html.EscapeString(m.Subject) + "</b>\n\n" + html.EscapeString(text),
+		"text":                     "<b>" + html.EscapeString(subject) + "</b>\n\n" + html.EscapeString(text),
 		"parse_mode":               "HTML",
 		"disable_web_page_preview": true,
 	})
 	if err != nil {
 		return notify.Permanent(err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.api+"/bot"+b.token+"/sendMessage", bytes.NewReader(payload))
+	u, err := b.url("sendMessage", nil)
+	if err != nil {
+		return notify.Permanent(err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
 	if err != nil {
 		return notify.Permanent(fmt.Errorf("build request: %w", httpx.Redact(err)))
 	}
@@ -79,14 +85,17 @@ func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 		return nil
 	}
 	err = fmt.Errorf("HTTP %d: %s", status, r.Description)
-	switch {
-	case status == http.StatusTooManyRequests:
+	switch status {
+	case http.StatusTooManyRequests:
 		return &notify.RetryAfter{After: max(time.Duration(r.Parameters.RetryAfter)*time.Second, time.Second), Err: err}
-	case status >= 500:
-		return err
-	default:
-		// 400 bad chat id, 401 bad token, 403 bot blocked: retrying won't help.
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+		// 400 bad chat id or content, 401 bad token, 403 bot blocked:
+		// retrying won't help.
 		return notify.Permanent(err)
+	default:
+		// Anything else (408, 5xx, a proxy's error page, 200 without
+		// "ok") may pass: retry, and keep the alert if it never does.
+		return err
 	}
 }
 
@@ -96,7 +105,11 @@ var ErrBadToken = errors.New("bot token rejected")
 // CheckToken calls getMe, which needs only a valid token, and returns the
 // bot's username. It sends nothing, so the chat id is not tested.
 func (b *Bot) CheckToken(ctx context.Context) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.api+"/bot"+b.token+"/getMe", nil)
+	u, err := b.url("getMe", nil)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return "", fmt.Errorf("build request: %w", httpx.Redact(err))
 	}
@@ -147,7 +160,11 @@ type Chat struct {
 // last one seen confirms that one and all before it. ctx must outlast wait.
 func (b *Bot) Updates(ctx context.Context, offset int64, wait time.Duration) ([]Update, error) {
 	q := url.Values{"offset": {strconv.FormatInt(offset, 10)}, "timeout": {strconv.Itoa(int(wait.Seconds()))}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.api+"/bot"+b.token+"/getUpdates?"+q.Encode(), nil)
+	u, err := b.url("getUpdates", q)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", httpx.Redact(err))
 	}
@@ -185,6 +202,11 @@ func (b *Bot) Updates(ctx context.Context, offset int64, wait time.Duration) ([]
 		us = append(us, up)
 	}
 	return us, nil
+}
+
+// url returns the URL of the Bot API method, keeping a query of b.api.
+func (b *Bot) url(method string, q url.Values) (string, error) {
+	return httpx.JoinURL(b.api, "bot"+b.token+"/"+method, q)
 }
 
 func utf16Len(s string) (n int) {

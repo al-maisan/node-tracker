@@ -124,3 +124,27 @@ func TestOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinURL(t *testing.T) {
+	q := url.Values{"offset": {"1"}}
+	for _, tt := range []struct {
+		base string
+		q    url.Values
+		want string
+	}{
+		{"https://mempool.space/api", nil, "https://mempool.space/api/blocks/tip/height"},
+		{"https://mempool.space/api/", nil, "https://mempool.space/api/blocks/tip/height"},
+		{"http://h/api?token=abc", nil, "http://h/api/blocks/tip/height?token=abc"},
+		{"http://h/api#frag", nil, "http://h/api/blocks/tip/height"},
+		{"http://h/api?token=abc#frag", q, "http://h/api/blocks/tip/height?token=abc&offset=1"},
+		{"http://h", q, "http://h/blocks/tip/height?offset=1"},
+	} {
+		got, err := JoinURL(tt.base, "blocks/tip/height", tt.q)
+		if err != nil || got != tt.want {
+			t.Errorf("JoinURL(%q) = %q, %v; want %q", tt.base, got, err, tt.want)
+		}
+	}
+	if _, err := JoinURL("http://h/%zz?token=SECRET", "x", nil); err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("bad base: err = %v", err)
+	}
+}
