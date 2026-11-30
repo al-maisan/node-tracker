@@ -39,8 +39,10 @@ A new command or flag also goes into the man page, `node-tracker.1`;
 ## Releasing
 
 1. Set the version of the download examples in the docs (README,
-   `docs/install.md`): `make doc-version V=1.2.3`, then merge that change.
-   `make release` refuses a stable tag whose docs show another version.
+   `docs/install.md`) and of the default image in
+   `deploy/compose/compose.yaml`: `make doc-version V=1.2.3`, then merge
+   that change. `make release` refuses a stable tag whose docs show
+   another version.
 2. On an up-to-date `main`, tag the release commit with a signed tag and
    push it: `git tag -s v1.2.3 -m v1.2.3 && git push origin v1.2.3`
 3. Run `make release`. It stops unless the tree is clean, HEAD is on

@@ -49,3 +49,18 @@ func TestHeight(t *testing.T) {
 		})
 	}
 }
+
+func TestBaseWithQueryOrFragment(t *testing.T) {
+	for _, suffix := range []string{"/api?token=abc", "/api/?token=abc#frag"} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/blocks/tip/height" || r.URL.RawQuery != "token=abc" {
+				t.Errorf("%s: request = %s", suffix, r.URL)
+			}
+			w.Write([]byte("945013"))
+		}))
+		if _, err := New("e", srv.URL+suffix, "", httpx.NewClient()).Height(context.Background()); err != nil {
+			t.Errorf("%s: %v", suffix, err)
+		}
+		srv.Close()
+	}
+}

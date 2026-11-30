@@ -203,9 +203,10 @@ that they send identical alerts.
   - **A rejected message can't block the queue.** A permanent error is
     either about the channel (bad token: every message fails) or about
     one message (e.g. its content is refused). node-tracker doesn't guess
-    from error texts; it tries the next event. If that one is delivered,
-    the rejected event is dropped and an error is logged. If it fails too,
-    the channel is broken and everything is kept.
+    from error texts; it tries the following events. Once one is
+    delivered, the rejected events before it are dropped and an error is
+    logged for each. If none is delivered, the channel is broken and
+    everything is kept.
   - `once` exits with code 1 while alerts are still undelivered, so
     cron and systemd notice a broken alert path.
 - **Retries inside a tick.** Each send retries a few times with exponential
@@ -403,7 +404,8 @@ are set are used as they are.
   printed. The `rpcauth=` line is made in Go, as
   Bitcoin Core's `rpcauth.py` does. No shell is run.
 - **State file** is created `0600` in a `0700` directory. It holds heights
-  and states only, never secrets.
+  and states only, never secrets. A state file over 16 MiB is refused as
+  corrupt instead of being read into memory.
 
 ## 7. Observability
 
