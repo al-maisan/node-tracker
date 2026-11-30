@@ -16,25 +16,18 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"unicode"
 
 	"github.com/al-maisan/node-tracker/internal/config"
 	"github.com/al-maisan/node-tracker/internal/source/bitcoind"
+	"github.com/al-maisan/node-tracker/internal/term"
 )
 
 // BotUser matches a valid Telegram bot username.
 var BotUser = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 
 // Printable replaces what a terminal could interpret, such as escape
-// sequences, in text from the network.
-func Printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
-			return r
-		}
-		return '?'
-	}, s)
-}
+// sequences, in text from the network. It is term.Printable.
+func Printable(s string) string { return term.Printable(s) }
 
 // Node is a node error, printable, with a hint at its likely cause. e is
 // the validated endpoint; proxied tells whether its requests go through a
@@ -94,7 +87,7 @@ func group(file string) string {
 // IsOnion tells whether raw is a URL of a .onion host.
 func IsOnion(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && strings.HasSuffix(strings.ToLower(u.Hostname()), ".onion")
+	return err == nil && config.IsOnionHost(u.Hostname())
 }
 
 // References is a hint for NO_REFERENCE, from the references' errors.

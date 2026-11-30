@@ -114,12 +114,13 @@ type Endpoint struct {
 	Proxy         string `yaml:"proxy,omitempty"`       // empty: from the environment; for .onion, DefaultTorProxy if the environment has none
 	TorControl    string `yaml:"tor_control,omitempty"` // nodes on .onion: control port of the local Tor, sent NEWNYM while the node is down
 
-	Name         string        `yaml:"-"` // derived: kind:host
-	Password     Secret        `yaml:"-"` // resolved from PasswordFile / PasswordEnv
-	Timeout      time.Duration `yaml:"-"` // derived: per-call timeout of .onion hosts; 0 means Config.Timeout
-	DefaultProxy bool          `yaml:"-"` // derived: Proxy was set to DefaultTorProxy
-	NodeHost     bool          `yaml:"-"` // derived, references: an Esplora server on the node's host, likely fed by the node
-	HideCookie   bool          `yaml:"-"` // derived: CookieFile may be a pasted secret, so keep it out of messages (see shownPath)
+	Name         string         `yaml:"-"` // derived: kind:host
+	Password     Secret         `yaml:"-"` // resolved from PasswordFile / PasswordEnv
+	Timeout      time.Duration  `yaml:"-"` // derived: per-call timeout of .onion hosts; 0 means Config.Timeout
+	DefaultProxy bool           `yaml:"-"` // derived: Proxy was set to DefaultTorProxy
+	NodeHost     bool           `yaml:"-"` // derived, references: an Esplora server on the node's host, likely fed by the node
+	HideCookie   bool           `yaml:"-"` // derived: CookieFile may be a pasted secret, so keep it out of messages (see shownPath)
+	CookieOwner  *fsx.FileOwner `yaml:"-"` // setup as root: the identity of another user's cookie at listing time; setup reads the cookie only while it keeps it
 }
 
 // Alert holds the thresholds. Pointers tell "unset" from 0.
@@ -151,21 +152,36 @@ func Load(path string) (*Config, []string, error) { return LoadEnv(path, SystemE
 // Every problem is reported in one joined error. Warnings are non-fatal
 // findings, such as a secret file readable by others.
 func LoadEnv(path string, env Env) (*Config, []string, error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, NoConfigError{path, err}
-	}
+	raw, err := Read(path)
 	if err != nil {
 		return nil, nil, err
+	}
+	return Parse(path, raw, env)
+}
+
+// Read reads the config file at path, which must be at most 1 MiB. A
+// missing file is a NoConfigError.
+func Read(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, NoConfigError{path, err}
+	}
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if len(raw) > maxConfigSize {
-		return nil, nil, fmt.Errorf("%s: larger than %d bytes", path, maxConfigSize)
+		return nil, fmt.Errorf("%s: larger than %d bytes", path, maxConfigSize)
 	}
+	return raw, nil
+}
+
+// Parse is LoadEnv for raw, the contents of the config file at path.
+func Parse(path string, raw []byte, env Env) (*Config, []string, error) {
 	var c Config
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
@@ -174,6 +190,9 @@ func LoadEnv(path string, env Env) (*Config, []string, error) {
 			return nil, nil, fmt.Errorf("%s: empty config", path)
 		}
 		return nil, nil, fmt.Errorf("%s: invalid config:\n%w", path, yamlError(raw, err))
+	}
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return nil, nil, fmt.Errorf("%s: invalid config: more than one YAML document (a '---' line); a config is a single document", path)
 	}
 	v := &validator{}
 	c.validate(v, env)
@@ -219,7 +238,19 @@ func (v *validator) bad(path, value, format string, a ...any) {
 	case strings.Contains(value, "<") && strings.Contains(value, ">"):
 		msg += "; this looks like a placeholder"
 	}
-	v.errf(fmt.Sprintf("%s %q", path, value), "%s", msg)
+	v.errf(fmt.Sprintf("%s %q", path, clip(value)), "%s", msg)
+}
+
+// maxShown is the most runes of a value an error shows.
+const maxShown = 120
+
+// clip cuts s to maxShown runes, marking the cut with "…", so that a long
+// value does not make a very long error line.
+func clip(s string) string {
+	if r := []rune(s); len(r) > maxShown {
+		return string(r[:maxShown]) + "…"
+	}
+	return s
 }
 
 func (c *Config) validate(v *validator, env Env) {
@@ -345,7 +376,7 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 		return
 	}
 	e.Name = e.Kind + ":" + u.Host
-	if isOnion(u.Hostname()) {
+	if IsOnionHost(u.Hostname()) {
 		e.Timeout = min(max(c.Timeout, onionTimeout), c.Interval)
 		from := ""
 		if e.Proxy == "" {
@@ -362,11 +393,11 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 		}
 		// Plain http is fine only up to a local proxy: from there, Tor
 		// encrypts. A remote proxy would see the RPC credentials.
-		if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !isLoopback(proxy.Hostname()) {
+		if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
 			v.bad(p+".url", e.URL, "plain http to .onion needs a loopback proxy; %q%s would see the RPC credentials. Use a local Tor, or set allow_insecure: true if that network is trusted",
 				redactURL(proxy.String()), from)
 		}
-	} else if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !isLoopback(proxy.Hostname()) {
+	} else if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
 		// Plain http is allowed for loopback hosts, but a proxy set here is
 		// used for them too, and would see (and could change) the traffic.
 		// The environment's proxy skips loopback hosts.
@@ -374,7 +405,7 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 	}
 
 	if e.TorControl != "" {
-		if !isOnion(u.Hostname()) {
+		if !IsOnionHost(u.Hostname()) {
 			v.bad(p+".tor_control", e.TorControl, "only for a .onion url: it makes the local Tor fetch the onion service's address data again")
 		} else if _, err := torctl.New(e.TorControl); err != nil {
 			v.bad(p+".tor_control", e.TorControl, "%v", err)
@@ -455,7 +486,7 @@ func (n *Notifier) validate(v *validator, p string) {
 		}
 		if n.APIURL == "" {
 			n.APIURL = DefaultTelegramAPI
-		} else if u := checkURL(v, p+".api_url", n.APIURL, false, false); u != nil && u.Scheme == "http" && proxy != nil && !isLoopback(proxy.Hostname()) {
+		} else if u := checkURL(v, p+".api_url", n.APIURL, false, false); u != nil && u.Scheme == "http" && proxy != nil && !IsLoopback(proxy.Hostname()) {
 			// The proxy is used for loopback too, and would see the token.
 			v.bad(p+".proxy", n.Proxy, "plain http api_url needs a loopback proxy; this one would see the bot token. Use https, or a local proxy")
 		}
@@ -628,11 +659,11 @@ func checkURL(v *validator, p, raw string, allowInsecure, endpoint bool) *url.UR
 		v.bad(p, shown, "must not contain credentials; use the auth fields")
 	case badHost(host) != "":
 		v.bad(p, shown, "%s", badHost(host))
-	case isOnion(host) && badOnion(host) != "":
+	case IsOnionHost(host) && badOnion(host) != "":
 		v.bad(p, shown, "%s", badOnion(host))
-	case u.Scheme == "http" && !allowInsecure && !isLoopback(host) && endpoint && !isOnion(host):
+	case u.Scheme == "http" && !allowInsecure && !IsLoopback(host) && endpoint && !IsOnionHost(host):
 		v.bad(p, shown, "plain http is only allowed for loopback and .onion hosts; use https or set allow_insecure: true (e.g. LAN)")
-	case u.Scheme == "http" && !isLoopback(host) && !endpoint:
+	case u.Scheme == "http" && !IsLoopback(host) && !endpoint:
 		v.bad(p, shown, "plain http is only allowed for loopback hosts; use https")
 	default:
 		return u
@@ -705,6 +736,9 @@ func parseError(shown string) string {
 
 // badHost says why host is neither an IP address nor a DNS name, or "".
 func badHost(host string) string {
+	if host == "" {
+		return "missing host name, e.g. 127.0.0.1"
+	}
 	if net.ParseIP(host) != nil {
 		return ""
 	}
@@ -737,17 +771,21 @@ func sameHost(a, b string) bool {
 		return false
 	}
 	ha, hb := strings.ToLower(ua.Hostname()), strings.ToLower(ub.Hostname())
-	return ha != "" && (ha == hb || isLoopback(ha) && isLoopback(hb))
+	return ha != "" && (ha == hb || IsLoopback(ha) && IsLoopback(hb))
 }
 
-func isOnion(host string) bool { return strings.HasSuffix(strings.ToLower(host), ".onion") }
+// IsOnionHost tells whether host is a .onion name, a trailing dot (fully
+// qualified) included.
+func IsOnionHost(host string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSuffix(host, ".")), ".onion")
+}
 
 // badOnion says why the .onion host is not a valid v3 onion address, or "".
 // A v3 address is base32(pubkey[32] | checksum[2] | version 3), with
 // checksum = SHA3-256(".onion checksum" | pubkey | version)[:2], so typos
 // are caught here instead of as a Tor timeout.
 func badOnion(host string) string {
-	labels := strings.Split(strings.ToUpper(host), ".")
+	labels := strings.Split(strings.ToUpper(strings.TrimSuffix(host, ".")), ".")
 	b, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(labels[len(labels)-2])
 	if err != nil || len(b) != 35 || b[34] != 3 {
 		return "not a v3 onion address (56 base32 characters before .onion)"
@@ -759,8 +797,9 @@ func badOnion(host string) string {
 	return ""
 }
 
-func isLoopback(host string) bool {
-	if host == "localhost" {
+// IsLoopback tells whether host is localhost (in any case) or a loopback IP.
+func IsLoopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	ip := net.ParseIP(host)

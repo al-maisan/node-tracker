@@ -12,8 +12,8 @@ The file is read from:
 
 If there is no file, node-tracker says where it looked and how to create
 one. The file is checked strictly. An unknown key, such as a typo, is an
-error that names the closest known key, and every problem is reported in
-one go:
+error that names the closest known key. A second YAML document (after a
+`---` line) is an error too. Every problem is reported in one go:
 
 ```text
 $ node-tracker check
@@ -237,7 +237,8 @@ rpcwhitelistdefault=0                # else users without a whitelist are denied
 
 ### `kind: esplora`
 
-Esplora REST API: `GET {url}/blocks/tip/height`.
+Esplora REST API: `GET {url}/blocks/tip/height`. A query in `url` (e.g.
+`?token=…`) is kept and sent; a `#fragment` is ignored.
 
 | Key | Meaning |
 |---|---|
@@ -270,7 +271,7 @@ endpoint must be loopback too, as it sees the traffic, unless
 |---|---|
 | `bot_token_file` / `bot_token_env` | The token from @BotFather. Use exactly one. |
 | `chat_id` | Numeric id (negative for groups, `-100…` for supergroups and channels) or `@channelname`. Quote it in YAML. |
-| `api_url` | Optional. Default `https://api.telegram.org`. Set it to use a self-hosted Bot API server. |
+| `api_url` | Optional. Default `https://api.telegram.org`. Set it to use a self-hosted Bot API server. A query in it is kept and sent; a `#fragment` is ignored. |
 
 [telegram.md](telegram.md) shows how to get the token and the chat id.
 

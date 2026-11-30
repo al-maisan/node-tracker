@@ -203,9 +203,10 @@ that they send identical alerts.
   - **A rejected message can't block the queue.** A permanent error is
     either about the channel (bad token: every message fails) or about
     one message (e.g. its content is refused). node-tracker doesn't guess
-    from error texts; it tries the next event. If that one is delivered,
-    the rejected event is dropped and an error is logged. If it fails too,
-    the channel is broken and everything is kept.
+    from error texts; it tries the following events. Once one is
+    delivered, the rejected events before it are dropped and an error is
+    logged for each. If none is delivered, the channel is broken and
+    everything is kept.
   - `once` exits with code 1 while alerts are still undelivered, so
     cron and systemd notice a broken alert path.
 - **Retries inside a tick.** Each send retries a few times with exponential
@@ -388,7 +389,13 @@ are set are used as they are.
   owner and arguments of other users' bitcoind processes in `/proc` to
   point at their cookie. It never prints the arguments (they may hold
   `-rpcpassword`), and shows a cookie path only if it is a regular file
-  owned by that process's user: any process can be named bitcoind. Every
+  owned by that process's user: any process can be named bitcoind. That
+  check is repeated on every read of such a cookie while setup runs, and
+  made against the opened file, not the path: the device and owner
+  recorded at listing time must be those of the file that is read, so a
+  cookie swapped for a symlink to someone else's file in between is
+  refused (`fsx.FileOwner`; the inode is not compared, because bitcoind
+  rewrites its cookie atomically, as a new file). Every
   answer goes through the
   config validation, and the whole config through `config.Load` before it
   is written. For a `.onion` node behind Tor's default SOCKS port it
@@ -403,7 +410,8 @@ are set are used as they are.
   printed. The `rpcauth=` line is made in Go, as
   Bitcoin Core's `rpcauth.py` does. No shell is run.
 - **State file** is created `0600` in a `0700` directory. It holds heights
-  and states only, never secrets.
+  and states only, never secrets. A state file over 16 MiB is refused as
+  corrupt instead of being read into memory.
 
 ## 7. Observability
 

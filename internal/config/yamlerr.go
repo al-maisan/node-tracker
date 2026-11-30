@@ -94,7 +94,7 @@ func walk(n *yaml.Node, path string, es *[]entry) {
 func rewrite(msg string, es []entry) string {
 	if m := unknownKeyRE.FindStringSubmatch(msg); m != nil {
 		line, _ := strconv.Atoi(m[1])
-		out := fmt.Sprintf("line %d: unknown key %q", line, m[2])
+		out := fmt.Sprintf("line %d: unknown key %q", line, clip(m[2]))
 		for _, e := range es {
 			if e.key == m[2] && e.keyLine == line {
 				if i := strings.LastIndex(e.path, "."); i >= 0 {
@@ -136,7 +136,7 @@ func rewrite(msg string, es []entry) string {
 		case found == nil:
 			return fmt.Sprintf("line %d: must be %s", line, want)
 		case found.scalar:
-			return fmt.Sprintf("line %d: %s %q: must be %s", line, found.path, redactURL(found.value), want)
+			return fmt.Sprintf("line %d: %s %q: must be %s", line, found.path, clip(redactURL(found.value)), want)
 		}
 		return fmt.Sprintf("line %d: %s: must be %s", line, found.path, want)
 	}

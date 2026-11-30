@@ -159,6 +159,10 @@ func TestErrorShowsValue(t *testing.T) {
 		{"plain http", "http://127.0.0.1:8332", "http://10.0.0.5:8332",
 			`targets[0].node.url "http://10.0.0.5:8332": plain http is only allowed for loopback and .onion hosts`},
 		{"kind", "kind: bitcoind", "kind: geth", `targets[0].node.kind "geth": must be one of [bitcoind]`},
+		{"empty host", "http://127.0.0.1:8332", "http://:8332", `targets[0].node.url "http://:8332": missing host name, e.g. 127.0.0.1`},
+		{"empty proxy host", "url: http://127.0.0.1:8332", "url: http://127.0.0.1:8332\n      proxy: socks5://:9050", `targets[0].node.proxy "socks5://:9050": missing host name`},
+		{"long value clipped", "http://127.0.0.1:8332", "http://" + strings.Repeat("a", 200) + ":8332",
+			`targets[0].node.url "http://` + strings.Repeat("a", maxShown-7) + `…": plain http`},
 		{"chat id placeholder", `"-1001234567890"`, `"<chat id>"`,
 			`notifiers[0].chat_id "<chat id>": must be a numeric chat id or @channelname; this looks like a placeholder`},
 		{"env var in path", "cookie_file: COOKIEFILE", "cookie_file: $HOME/.bitcoin/.cookie",
@@ -369,6 +373,9 @@ func TestOnion(t *testing.T) {
 		{"defaults", "http://" + onion + ":8332", "", false, DefaultTorProxy, ""},
 		{"upper case", "http://" + strings.ToUpper(onion) + ":8332", "", false, DefaultTorProxy, ""},
 		{"subdomain", "https://www." + onion, "", false, DefaultTorProxy, ""},
+		{"trailing dot", "http://" + onion + ".:8332", "", false, DefaultTorProxy, ""},
+		{"trailing dot v2", "http://expyuzz4wqqyqhjn.onion.", "", false, "", "not a v3 onion address"},
+		{"LOCALHOST proxy", "http://" + onion + ":8332", "socks5h://LOCALHOST:9050", false, "socks5h://LOCALHOST:9050", ""},
 		{"own local proxy", "http://" + onion + ":8332", "socks5://127.0.0.1:9150", false, "socks5://127.0.0.1:9150", ""},
 		{"localhost proxy", "http://" + onion + ":8332", "socks5h://localhost:9050", false, "socks5h://localhost:9050", ""},
 		{"ipv6 loopback proxy", "http://" + onion + ":8332", "socks5://[::1]:9050", false, "socks5://[::1]:9050", ""},
@@ -551,6 +558,7 @@ func TestSameHost(t *testing.T) {
 		want bool
 	}{
 		{"http://127.0.0.1:8332", "http://localhost:3000", true},
+		{"http://LOCALHOST:8332", "http://[::1]:3000", true},
 		{"http://[::1]:8332", "http://127.0.0.2:3000", true},
 		{"http://Node.lan:8332", "http://node.LAN:3000/api", true},
 		{"http://127.0.0.1:8332", "https://mempool.space/api", false},
@@ -561,6 +569,23 @@ func TestSameHost(t *testing.T) {
 		if got := sameHost(tt.a, tt.b); got != tt.want {
 			t.Errorf("sameHost(%q, %q) = %v", tt.a, tt.b, got)
 		}
+	}
+}
+
+// localhost is loopback in any case, as in torctl.
+func TestLoopbackCase(t *testing.T) {
+	for _, h := range []string{"localhost", "LOCALHOST", "LocalHost", "127.0.0.2", "::1"} {
+		if !IsLoopback(h) {
+			t.Errorf("IsLoopback(%q) = false", h)
+		}
+	}
+	for _, h := range []string{"", "localhost.lan", "10.0.0.1"} {
+		if IsLoopback(h) {
+			t.Errorf("IsLoopback(%q) = true", h)
+		}
+	}
+	if _, _, err := Load(write(t, strings.Replace(valid, "http://127.0.0.1:8332", "http://LOCALHOST:8332", 1))); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -597,6 +622,14 @@ func TestEmptyAndMissing(t *testing.T) {
 	if _, _, err := Load(write(t, "")); err == nil {
 		t.Error("empty: want error")
 	}
+	for _, extra := range []string{"---\n" + valid, "---\nfoo: [\n", "---\n"} {
+		if _, _, err := Load(write(t, valid+extra)); err == nil || !strings.Contains(err.Error(), "more than one YAML document") {
+			t.Errorf("two documents: err = %v", err)
+		}
+	}
+	if _, _, err := Load(write(t, "---\n"+valid)); err != nil {
+		t.Errorf("leading ---: %v", err)
+	}
 	path := filepath.Join(t.TempDir(), "nope.yaml")
 	_, _, err := Load(path)
 	if want := "no config at " + path + "; " + NoConfigHint; err == nil || err.Error() != want || !errors.Is(err, fs.ErrNotExist) {
@@ -623,6 +656,8 @@ func TestYAMLErrors(t *testing.T) {
 		{"list", "notify: [ops]", "notify: {ops: x}", `line 13: targets[0].notify: must be a list`},
 		{"list item", "notify: [ops]", "notify: [[ops]]", `line 13: targets[0].notify[0]: must be a single value, not a list or mapping`},
 		{"mapping", "    alert:\n      threshold: 3", "    alert: 3", `line 11: targets[0].alert "3": must be a mapping of keys and values`},
+		{"long key clipped", "      threshold: 3", "      " + strings.Repeat("k", 200) + ": 3", `line 12: unknown key "` + strings.Repeat("k", maxShown) + `…" in targets[0].alert` + "\n"},
+		{"long value clipped", "threshold: 3", "threshold: " + strings.Repeat("v", 200), `line 12: targets[0].alert.threshold "` + strings.Repeat("v", maxShown) + `…": must be a whole number, 0 or more`},
 		{"reference", "      - kind: esplora\n        url: https://mempool.space/api", "      - https://mempool.space/api", `line 9: targets[0].references[0] "https://mempool.space/api": must be a mapping of keys and values`},
 	}
 	for _, tt := range tests {
