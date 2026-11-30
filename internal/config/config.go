@@ -190,6 +190,9 @@ func Parse(path string, raw []byte, env Env) (*Config, []string, error) {
 		}
 		return nil, nil, fmt.Errorf("%s: invalid config:\n%w", path, yamlError(raw, err))
 	}
+	if err := dec.Decode(new(yaml.Node)); !errors.Is(err, io.EOF) {
+		return nil, nil, fmt.Errorf("%s: invalid config: more than one YAML document (a '---' line); a config is a single document", path)
+	}
 	v := &validator{}
 	c.validate(v, env)
 	if err := errors.Join(v.errs...); err != nil {
