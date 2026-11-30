@@ -94,6 +94,25 @@ func TestLongMessageIsTruncated(t *testing.T) {
 	}
 }
 
+func TestLongSubjectIsTruncated(t *testing.T) {
+	var text string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p map[string]any
+		json.NewDecoder(r.Body).Decode(&p)
+		text = p["text"].(string)
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	m := notify.Message{Subject: strings.Repeat("s", 5000), Body: "body"}
+	if err := New("tg", srv.URL, token, "1", httpx.NewClient()).Send(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	want := "<b>" + strings.Repeat("s", maxSubject-1) + "…</b>\n\nbody"
+	if text != want {
+		t.Fatalf("text = %.80q… (len %d)", text, len(text))
+	}
+}
+
 func TestCheckToken(t *testing.T) {
 	for _, tt := range []struct {
 		name, body string
