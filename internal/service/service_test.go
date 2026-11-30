@@ -305,6 +305,30 @@ func TestInstallUser(t *testing.T) {
 	}
 }
 
+// A masked unit stays masked, even with -force; the error says how to unmask it.
+func TestInstallMasked(t *testing.T) {
+	for _, system := range []bool{false, true} {
+		e := newEnv(t)
+		o, unit, cmd := Options{Force: true}, filepath.Join(e.conf, "systemd", "user", "node-tracker.service"), "systemctl --user unmask node-tracker.service"
+		if system {
+			rootExe(t, e)
+			e.h.Euid = 0
+			o = Options{System: true, Force: true, Config: filepath.Join(e.conf, "node-tracker", "config.yaml")}
+			unit, cmd = filepath.Join(e.h.SystemUnitDir, "node-tracker.service"), "systemctl unmask node-tracker.service"
+		}
+		mkdir(t, filepath.Dir(unit), 0o755)
+		if err := os.Symlink("/dev/null", unit); err != nil {
+			t.Fatal(err)
+		}
+		if err := Install(context.Background(), e.h, o); err == nil || !strings.Contains(err.Error(), unit+" is masked") || !strings.HasSuffix(err.Error(), ": "+cmd) {
+			t.Errorf("system %v: err = %v", system, err)
+		}
+		if l, err := os.Readlink(unit); err != nil || l != "/dev/null" || len(e.cmd.calls) != 0 {
+			t.Errorf("system %v: mask touched (%q, %v) or commands ran: %q", system, l, err, e.cmd.calls)
+		}
+	}
+}
+
 func TestInstallUserPackaged(t *testing.T) {
 	e := newEnv(t)
 	pkg := e.h.PackagedDirs[false]
@@ -342,6 +366,17 @@ func TestInstallUserPackaged(t *testing.T) {
 	}
 	if !strings.Contains(e.out.String(), "using the packaged "+filepath.Join(pkg, "node-tracker.service")) {
 		t.Errorf("out:\n%s", e.out)
+	}
+	// A mask in front of the packaged unit is not skipped over.
+	if err := os.Symlink("/dev/null", unit); err != nil {
+		t.Fatal(err)
+	}
+	e.cmd.calls = nil
+	if err := Install(context.Background(), e.h, Options{}); err == nil || !strings.HasSuffix(err.Error(), "unmask it first: systemctl --user unmask node-tracker.service") || len(e.cmd.calls) != 0 {
+		t.Fatalf("masked: err = %v, calls = %q", err, e.cmd.calls)
+	}
+	if err := os.Remove(unit); err != nil {
+		t.Fatal(err)
 	}
 	// -timer: the package has no once units here, so they are written.
 	if err := Install(context.Background(), e.h, Options{Timer: true}); err != nil {

@@ -19,6 +19,7 @@ const maxBody = 32 // a decimal height
 type Client struct {
 	name  string
 	url   string
+	err   error // of building url
 	chain string
 	http  *http.Client
 }
@@ -26,13 +27,17 @@ type Client struct {
 // New returns a client for the API rooted at base (e.g. https://mempool.space/api)
 // on chain ("" if unknown), which Height reports, as Esplora doesn't.
 func New(name, base, chain string, hc *http.Client) *Client {
-	return &Client{name: name, url: strings.TrimRight(base, "/") + "/blocks/tip/height", chain: chain, http: hc}
+	u, err := httpx.JoinURL(base, "blocks/tip/height", nil)
+	return &Client{name: name, url: u, err: err, chain: chain, http: hc}
 }
 
 func (c *Client) Name() string { return c.name }
 
 // Height implements source.Source.
 func (c *Client) Height(ctx context.Context) (source.Height, error) {
+	if c.err != nil {
+		return source.Height{}, c.err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
 		return source.Height{}, fmt.Errorf("build request: %w", httpx.Redact(err))
