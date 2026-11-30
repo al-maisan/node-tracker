@@ -29,7 +29,11 @@ func TestNotify(t *testing.T) {
 		{"rate limited", 429, `{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":7}}`, true, false, 7 * time.Second},
 		{"server error", 502, `bad gateway`, true, false, 0},
 		{"bad token", 401, `{"ok":false,"description":"Unauthorized"}`, true, true, 0},
-		{"ok false on 200", 200, `{"ok":false}`, true, true, 0},
+		{"ok false on 200", 200, `{"ok":false}`, true, false, 0},
+		{"request timeout", 408, `timeout`, true, false, 0},
+		{"not found", 404, `<html>not found</html>`, true, false, 0},
+		{"bad request", 400, `{"ok":false,"description":"Bad Request: chat not found"}`, true, true, 0},
+		{"blocked", 403, `{"ok":false,"description":"Forbidden: bot was blocked by the user"}`, true, true, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
