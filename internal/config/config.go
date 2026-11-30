@@ -119,7 +119,7 @@ type Endpoint struct {
 	Timeout      time.Duration  `yaml:"-"` // derived: per-call timeout of .onion hosts; 0 means Config.Timeout
 	DefaultProxy bool           `yaml:"-"` // derived: Proxy was set to DefaultTorProxy
 	NodeHost     bool           `yaml:"-"` // derived, references: an Esplora server on the node's host, likely fed by the node
-	HideCookie   bool           `yaml:"-"` // derived: CookieFile may be a pasted secret, so keep it out of messages (see shownPath)
+	HideCookie   bool           `yaml:"-"` // derived: CookieFile may be a pasted secret, so keep it out of messages (see ShownPath)
 	CookieOwner  *fsx.FileOwner `yaml:"-"` // setup as root: the identity of another user's cookie at listing time; setup reads the cookie only while it keeps it
 }
 
@@ -415,12 +415,12 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 	switch e.Kind {
 	case KindBitcoind:
 		e.CookieFile = expandHome(e.CookieFile)
-		e.HideCookie = e.CookieFile != "" && !shownPath(e.CookieFile)
+		e.HideCookie = e.CookieFile != "" && !ShownPath(e.CookieFile)
 		if e.CookieFile != "" && !filepath.IsAbs(e.CookieFile) {
 			v.badPath(p+".cookie_file", e.CookieFile, "cookie")
 		} else if _, err := os.Stat(e.CookieFile); e.CookieFile != "" && errors.Is(err, fs.ErrNotExist) {
 			shown := "(path not shown: it may be the secret itself)"
-			if shownPath(e.CookieFile) {
+			if ShownPath(e.CookieFile) {
 				shown = e.CookieFile
 			}
 			// bitcoind writes it on start, so this may fix itself.
@@ -497,12 +497,12 @@ func (n *Notifier) validate(v *validator, p string) {
 	}
 }
 
-// shownPath reports whether a *_file or cookie_file value may appear in
+// ShownPath reports whether a *_file or cookie_file value may appear in
 // messages: a secret pasted in its place must not end up in an error, a
 // terminal or the journal. It must look like a path (a "/", no ":", and a
 // "." or a leading "~" or "$"; tokens and cookies hold a ":", base64
 // passwords have none of the others), or its directory must exist.
-func shownPath(p string) bool {
+func ShownPath(p string) bool {
 	if strings.Contains(p, ":") || !strings.Contains(p, "/") {
 		return false
 	}
@@ -514,18 +514,18 @@ func shownPath(p string) bool {
 	return d != "/" && filepath.IsAbs(d) && err == nil && fi.IsDir()
 }
 
-// fileErr is err without the path, unless shownPath allows it.
-func fileErr(file string, err error) string {
+// FileErr is err without the path, unless ShownPath allows it.
+func FileErr(file string, err error) string {
 	var pe *fs.PathError
-	if shownPath(file) || !errors.As(err, &pe) {
+	if ShownPath(file) || !errors.As(err, &pe) {
 		return err.Error()
 	}
 	return pe.Op + ": " + pe.Err.Error() + " (path not shown: it may be the secret itself)"
 }
 
-// badPath reports a file path that is not absolute; see shownPath.
+// badPath reports a file path that is not absolute; see ShownPath.
 func (v *validator) badPath(path, value, what string) {
-	if shownPath(value) {
+	if ShownPath(value) {
 		v.bad(path, value, "must be an absolute path or start with ~/")
 		return
 	}
@@ -608,7 +608,7 @@ func resolveSecret(v *validator, p, file, env string) Secret {
 			v.errf(p+"_file", "larger than %d bytes", maxSecretSize)
 			return ""
 		case err != nil:
-			v.errf(p+"_file", "%s", fileErr(file, err))
+			v.errf(p+"_file", "%s", FileErr(file, err))
 			return ""
 		}
 		// group access is fine: a dedicated service group
