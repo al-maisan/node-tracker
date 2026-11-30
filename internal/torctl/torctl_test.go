@@ -292,3 +292,22 @@ func TestCookieFile(t *testing.T) {
 		t.Fatalf("NULL: CookieFile = %q, %v", got, err)
 	}
 }
+
+// A name such as localhost may resolve to anything; the dialed address
+// must be loopback.
+func TestLoopbackOnly(t *testing.T) {
+	for addr, ok := range map[string]bool{
+		"127.0.0.1:9051": true, "127.1.2.3:9051": true, "[::1]:9051": true, "[::ffff:127.0.0.1]:9051": true,
+		"10.0.0.1:9051": false, "[2001:db8::1]:9051": false, "0.0.0.0:9051": false, "localhost:9051": false,
+	} {
+		if err := loopbackOnly("tcp", addr, nil); (err == nil) != ok {
+			t.Errorf("%s: err = %v", addr, err)
+		}
+	}
+	if err := loopbackOnly("unix", "/run/tor/control", nil); err != nil {
+		t.Errorf("unix: %v", err)
+	}
+	if err := (Controller{"tcp", "localhost:1"}).Check(ctx(t)); err != nil && strings.Contains(err.Error(), "not loopback") {
+		t.Errorf("localhost: %v", err)
+	}
+}
