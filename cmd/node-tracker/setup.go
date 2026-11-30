@@ -1626,8 +1626,7 @@ func isLoopback(raw string) bool {
 	if err != nil {
 		return false
 	}
-	ip := net.ParseIP(u.Hostname())
-	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+	return config.IsLoopback(u.Hostname())
 }
 
 // detect finds the local bitcoind as the service will: the system service
