@@ -59,6 +59,8 @@ type Row struct {
 }
 
 // Report renders a status report of all targets, sent regardless of state.
+// The summary comes first, so a notifier that cuts long messages loses only
+// the last targets.
 func Report(at time.Time, rows []Row) Message {
 	var b strings.Builder
 	bad := 0
@@ -84,13 +86,12 @@ func Report(at time.Time, rows []Row) Message {
 		}
 		fmt.Fprintf(&b, "%s %s: %s (%d behind)\n\n", mark, r.NodeSource, Num(r.Node), r.Lag)
 	}
-	if bad == 0 {
-		b.WriteString("✅ All nodes in sync")
-	} else {
-		fmt.Fprintf(&b, "⚠️ %d of %d nodes need attention", bad, len(rows))
+	summary := "✅ All nodes in sync"
+	if bad > 0 {
+		summary = fmt.Sprintf("⚠️ %d of %d nodes need attention", bad, len(rows))
 	}
-	fmt.Fprintf(&b, "\nAt: %s", stamp(at))
-	return Message{Subject: "🔗 Node sync status", Body: b.String()}
+	body := fmt.Sprintf("%s\nAt: %s\n\n%s", summary, stamp(at), strings.TrimSuffix(b.String(), "\n\n"))
+	return Message{Subject: "🔗 Node sync status", Body: body}
 }
 
 // Test is the message sent by `node-tracker test-notify`.

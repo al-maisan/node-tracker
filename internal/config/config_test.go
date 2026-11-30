@@ -622,6 +622,14 @@ func TestEmptyAndMissing(t *testing.T) {
 	if _, _, err := Load(write(t, "")); err == nil {
 		t.Error("empty: want error")
 	}
+	for _, extra := range []string{"---\n" + valid, "---\nfoo: [\n", "---\n"} {
+		if _, _, err := Load(write(t, valid+extra)); err == nil || !strings.Contains(err.Error(), "more than one YAML document") {
+			t.Errorf("two documents: err = %v", err)
+		}
+	}
+	if _, _, err := Load(write(t, "---\n"+valid)); err != nil {
+		t.Errorf("leading ---: %v", err)
+	}
 	path := filepath.Join(t.TempDir(), "nope.yaml")
 	_, _, err := Load(path)
 	if want := "no config at " + path + "; " + NoConfigHint; err == nil || err.Error() != want || !errors.Is(err, fs.ErrNotExist) {

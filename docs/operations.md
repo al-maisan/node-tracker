@@ -65,9 +65,11 @@ sudo /usr/local/bin/node-tracker install-service -system -config config.yaml -dr
 
 - creates the `node-tracker` user and group if they are missing;
 - copies the `-config` file to `/etc/node-tracker/config.yaml` (without
-  `-config` it uses the one already there). Every `*_file` secret in the
-  config must be in `/etc/node-tracker/`. The directory gets mode `750`, the
-  config and the secrets `640`, all owned by `root:node-tracker`;
+  `-config` it uses the one already there). It reads the file once, so
+  the bytes it installs are the ones it validated and checked. Every
+  `*_file` secret in the config must be in `/etc/node-tracker/`. The
+  directory gets mode `750`, the config and the secrets `640`, all owned
+  by `root:node-tracker`;
 - writes `/etc/systemd/system/node-tracker.service` (the shipped unit, with
   its hardening, and `ExecStart=` set to the binary you ran), then runs
   `systemctl daemon-reload`, `enable --now` and `status`.
@@ -83,7 +85,9 @@ It refuses:
   path that blocks, with its fix. bitcoind must be running, so the cookie
   exists;
 - a unit or config that differs from what it would write. `-force`
-  replaces it and keeps the old one as `.bak`.
+  replaces it and keeps the old one as `.bak`;
+- a masked unit, even with `-force`: the error names the
+  `systemctl unmask` to run first.
 
 If a package installed the unit (`/usr/lib/systemd/system`) and its
 `ExecStart=` already runs this binary, `install-service` writes no unit: it
@@ -246,7 +250,9 @@ notifiers:
 
 [deploy/compose](../deploy/compose) (also in the release archive) has a
 Compose file with a read-only root, no capabilities and
-`no-new-privileges`. Put it in a directory with `config.yaml` and a
+`no-new-privileges`. It runs the image of its own release (`:v1.2.3`, not
+`:latest`), so `docker compose pull` never upgrades behind your back and
+every host on the same file runs the same version. Put it in a directory with `config.yaml` and a
 `secrets/` directory with one file per secret:
 
 ```sh
@@ -300,9 +306,11 @@ docker compose up -d
   `once -config /config/config.yaml -state /state/state.json` (without
   `-state` it fails on the read-only root).
 - **Logs:** `docker compose logs -f`.
-- **Upgrades:** `docker compose pull && docker compose up -d`. To pin a
-  release, set `NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3`,
-  or `…@sha256:<digest>` for the exact image.
+- **Upgrades:** copy `compose.yaml` of the new release archive (or set
+  `NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3`), then
+  `docker compose pull && docker compose up -d`. `NODE_TRACKER_IMAGE`
+  also takes `…@sha256:<digest>` for the exact image, or `…:latest` to
+  follow the newest release.
 - **Trust:** the image itself is not signed, but anyone can rebuild it
   from the signed archives and get the same digest; see
   [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
@@ -531,13 +539,17 @@ whatever the state:
 ```text
 🔗 Node sync status
 
+✅ All nodes in sync
+At: 2026-11-01 13:05:00 UTC
+
 orendil
 Network height: 974,085 (esplora:mempool.space)
 ✓ bitcoind:127.0.0.1:8332: 974,085 (0 behind)
-
-✅ All nodes in sync
-At: 2026-11-01 13:05:00 UTC
 ```
+
+The summary comes first: Telegram cuts a message at 4096 characters
+(ending it with "…"), so a report of many targets may lose its last
+targets, never the summary.
 
 Run it hourly from the shipped timer, or from cron. The packages install
 `node-tracker-report.service` and `node-tracker-report.timer`; otherwise
@@ -593,9 +605,9 @@ host.
 - Undelivered alerts are retried on every tick, in order. Each alert shows
   the time of the state change, so late alerts are recognisable.
 - A message the notifier rejects outright is dropped, with an error log,
-  once a later message to the same notifier gets through. It can therefore
-  never block the queue. If every message fails (e.g. a revoked token),
-  nothing is dropped.
+  once a later message to the same notifier gets through, so rejected
+  messages don't hold up the ones behind them. If every message fails
+  (e.g. a revoked token), nothing is dropped.
 - `once` exits with code **1** while any alert is undelivered, so a broken
   alert path shows up as a failed timer unit or a cron error mail. It is
   not silent.

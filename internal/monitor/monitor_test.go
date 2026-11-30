@@ -262,6 +262,24 @@ func TestDeliverDropsOnlyMessagesTheNotifierRejects(t *testing.T) {
 	}
 }
 
+// Two adjacent rejected events must not stall the good one after them.
+func TestDeliverDropsAdjacentRejectedMessages(t *testing.T) {
+	var tick int
+	rej := &rejecter{bad: map[string]bool{"🔴 a is lagging": true, "🔴 b is lagging": true}}
+	m := newMonitor(&tick, nil)
+	m.Notifiers = map[string]notify.Notifier{"rej": rej}
+	d := &state.Data{}
+	for _, e := range []notify.Event{{Target: "a", To: health.Lagging}, {Target: "b", To: health.Lagging}, {Target: "c", To: health.OK}} {
+		d.Enqueue(e, []string{"rej"}, 10)
+	}
+	if pending := m.Deliver(context.Background(), d); pending != 0 || len(d.Outbox) != 0 {
+		t.Fatalf("pending = %d, outbox = %+v", pending, d.Outbox)
+	}
+	if !reflect.DeepEqual(rej.got, []string{"🟢 c is in sync"}) {
+		t.Fatalf("got %v", rej.got)
+	}
+}
+
 func TestTickReportsPending(t *testing.T) {
 	var tick int
 	m := newMonitor(&tick, &recorder{fail: 100})

@@ -9,8 +9,9 @@
 # On Umbrel:                   docker compose -f compose.yaml -f compose.umbrel.yaml up -d
 services:
   node-tracker:
-    # Pin a release with NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3
-    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:latest}
+    # The release of this file; another one with
+    # NODE_TRACKER_IMAGE=ghcr.io/al-maisan/node-tracker:v1.2.3
+    image: ${NODE_TRACKER_IMAGE:-ghcr.io/al-maisan/node-tracker:v1.5.2}
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

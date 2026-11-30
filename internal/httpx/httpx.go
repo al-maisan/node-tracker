@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // NewClient returns a client that honours HTTP(S)_PROXY / NO_PROXY
@@ -65,4 +66,20 @@ func Origin(raw string) string {
 		return "<invalid url>"
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+// JoinURL appends path to base's path and q to its query, keeping base's own
+// query. A fragment is dropped: it is never sent. Errors never contain base's
+// path or query.
+func JoinURL(base, path string, q url.Values) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("parse base URL: %w", Redact(err))
+	}
+	u = u.JoinPath(path)
+	u.Fragment, u.RawFragment = "", ""
+	if len(q) > 0 {
+		u.RawQuery = strings.TrimPrefix(u.RawQuery+"&"+q.Encode(), "&")
+	}
+	return u.String(), nil
 }
