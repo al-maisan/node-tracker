@@ -58,6 +58,8 @@ func hint(e config.Endpoint, proxied bool, err error) string {
 		return fmt.Sprintf("to read it, join its group: sudo usermod -aG %s \"$USER\", then log in again; on Bitcoin Core 28+ also set rpccookieperms=group in bitcoin.conf", group(e.CookieFile))
 	case errors.Is(err, syscall.ECONNREFUSED) && proxied:
 		return "is the proxy running? for .onion: is Tor running?"
+	case errors.Is(err, syscall.ECONNREFUSED) && e.Kind == config.KindElectrum:
+		return "is the Electrum server (electrs, Fulcrum) running? Its TCP port is usually 50001 on mainnet"
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return "is bitcoind running with server=1? RPC ports: main 8332, testnet3 18332, testnet4 48332, signet 38332, regtest 18443"
 	case errors.As(err, &auth) && auth.Status == 401:

@@ -158,7 +158,7 @@ func TestErrorShowsValue(t *testing.T) {
 			`targets[0].node.url "http://127.0.0.1:rpc": invalid port ":rpc" after host`},
 		{"plain http", "http://127.0.0.1:8332", "http://10.0.0.5:8332",
 			`targets[0].node.url "http://10.0.0.5:8332": plain http is only allowed for loopback and .onion hosts`},
-		{"kind", "kind: bitcoind", "kind: geth", `targets[0].node.kind "geth": must be one of [bitcoind]`},
+		{"kind", "kind: bitcoind", "kind: geth", `targets[0].node.kind "geth": must be one of [bitcoind electrum]`},
 		{"empty host", "http://127.0.0.1:8332", "http://:8332", `targets[0].node.url "http://:8332": missing host name, e.g. 127.0.0.1`},
 		{"empty proxy host", "url: http://127.0.0.1:8332", "url: http://127.0.0.1:8332\n      proxy: socks5://:9050", `targets[0].node.proxy "socks5://:9050": missing host name`},
 		{"long value clipped", "http://127.0.0.1:8332", "http://" + strings.Repeat("a", 200) + ":8332",
@@ -765,6 +765,52 @@ func TestCheckEndpoint(t *testing.T) {
 	} {
 		if _, _, err := CheckEndpoint(tc.e, "node", ReferenceKinds); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%+v: err = %v, want %q", tc.e, err, tc.want)
+		}
+	}
+
+	// electrum: nodes only, tcp://host:port, no auth, SOCKS proxies only;
+	// plain tcp beyond loopback and .onion needs allow_insecure.
+	e, _, err = CheckEndpoint(Endpoint{Kind: KindElectrum, URL: "tcp://" + onion + ":50001"}, "node", NodeKinds)
+	if err != nil || e.Proxy != DefaultTorProxy || !e.DefaultProxy || e.Timeout != onionTimeout || e.Name != "electrum:"+onion+":50001" {
+		t.Fatalf("electrum onion: %+v, %v", e, err)
+	}
+	t.Setenv("HTTP_PROXY", "http://10.0.0.9:3128") // ignored: not an http URL
+	if e, _, err := CheckEndpoint(Endpoint{Kind: KindElectrum, URL: "tcp://" + onion + ":50001"}, "node", NodeKinds); err != nil || !e.DefaultProxy {
+		t.Errorf("electrum onion with HTTP_PROXY: %+v, %v", e, err)
+	}
+	for _, e := range []Endpoint{
+		{Kind: KindElectrum, URL: "tcp://127.0.0.1:50001"},
+		{Kind: KindElectrum, URL: "tcp://10.0.0.2:50001", AllowInsecure: true},
+		{Kind: KindElectrum, URL: "tcp://" + onion + ":50001", Proxy: "socks5h://127.0.0.1:9150"},
+	} {
+		if _, _, err := CheckEndpoint(e, "node", NodeKinds); err != nil {
+			t.Errorf("%+v: %v", e, err)
+		}
+	}
+	for _, tc := range []struct {
+		e     Endpoint
+		kinds []string
+		want  string
+	}{
+		{Endpoint{Kind: KindElectrum, URL: "tcp://10.0.0.2:50001"}, NodeKinds, `node.url "tcp://10.0.0.2:50001": plain tcp is only allowed for loopback and .onion hosts; set allow_insecure`},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1"}, NodeKinds, "must be tcp://host:port"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:50001/x"}, NodeKinds, "must be tcp://host:port"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:99999"}, NodeKinds, "port must be 1-65535"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:0"}, NodeKinds, "port must be 1-65535"},
+		{Endpoint{Kind: KindElectrum, URL: "ssl://127.0.0.1:50002"}, NodeKinds, "must be tcp://host:port"},
+		{Endpoint{Kind: KindElectrum, URL: "127.0.0.1:50001"}, NodeKinds, "missing scheme; add tcp://"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://u:secret@127.0.0.1:50001"}, NodeKinds, "must not contain credentials"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:50001", Username: "u"}, NodeKinds, "electrum takes no auth fields"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://" + onion + ":50001", Proxy: "http://127.0.0.1:8118"}, NodeKinds, "electrum needs a SOCKS proxy"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://" + onion + ":50001", Proxy: "socks5://10.0.0.9:9050"}, NodeKinds, "plain tcp to .onion needs a loopback proxy"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:50001"}, ReferenceKinds, "must be one of"},
+	} {
+		_, _, err := CheckEndpoint(tc.e, "node", tc.kinds)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%+v: err = %v, want %q", tc.e, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "secret") {
+			t.Errorf("%+v: err shows the password: %v", tc.e, err)
 		}
 	}
 	if CheckName("my-node") != nil || CheckName("a b") == nil || CheckChatID("-100123") != nil || CheckChatID("@ab") == nil ||

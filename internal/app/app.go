@@ -3,9 +3,12 @@
 package app
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -16,8 +19,10 @@ import (
 	"github.com/al-maisan/node-tracker/internal/monitor"
 	"github.com/al-maisan/node-tracker/internal/notify"
 	"github.com/al-maisan/node-tracker/internal/notify/telegram"
+	"github.com/al-maisan/node-tracker/internal/socks"
 	"github.com/al-maisan/node-tracker/internal/source"
 	"github.com/al-maisan/node-tracker/internal/source/bitcoind"
+	"github.com/al-maisan/node-tracker/internal/source/electrum"
 	"github.com/al-maisan/node-tracker/internal/source/esplora"
 	"github.com/al-maisan/node-tracker/internal/torctl"
 )
@@ -34,6 +39,24 @@ var sources = map[string]func(config.Endpoint, *http.Client) source.Source{
 	config.KindEsplora: func(e config.Endpoint, hc *http.Client) source.Source {
 		return esplora.New(e.Name, e.URL, config.ReferenceChain(e), hc)
 	},
+	// Plain TCP, not HTTP: hc is unused, and so are the proxy environment
+	// variables. config.Load set the proxy of a .onion host.
+	config.KindElectrum: func(e config.Endpoint, _ *http.Client) source.Source {
+		u, _ := url.Parse(e.URL) // validated
+		return electrum.New(e.Name, u.Host, TCPDialer(e.Proxy))
+	},
+}
+
+// TCPDialer dials directly, or through proxy, a validated SOCKS5 proxy URL.
+// A proxy without port uses 1080, as net/http does for the http kinds.
+func TCPDialer(proxy string) electrum.Dialer {
+	if proxy == "" {
+		var d net.Dialer
+		return func(ctx context.Context, addr string) (net.Conn, error) { return d.DialContext(ctx, "tcp", addr) }
+	}
+	u, _ := url.Parse(proxy) // validated
+	host := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), "1080"))
+	return func(ctx context.Context, addr string) (net.Conn, error) { return socks.Dial(ctx, host, addr) }
 }
 
 var notifiers = map[string]func(config.Notifier, *http.Client) notify.Notifier{
