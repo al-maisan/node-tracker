@@ -30,6 +30,9 @@ the alerts look like this:
   recovery threshold, so no flapping. Unreachable nodes and failing
   references are alerted too.
 - **Never loses an alert:** alerts wait in the state file until delivered.
+- **Watches what your wallet sees:** besides bitcoind's RPC, it can ask
+  the Electrum server (electrs, Fulcrum) a wallet like Sparrow uses, over
+  the same Tor path ([`kind: electrum`](docs/configuration.md#kind-electrum)).
 - **Runs your way:** daemon, systemd timer, cron or by hand, all with the
   same behavior; optional hourly reports prove the alerting works. Several
   trackers can share a chat: `name:` puts each one's name in front of its

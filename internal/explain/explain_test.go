@@ -39,6 +39,7 @@ func TestNode(t *testing.T) {
 		want    string // "": no hint
 	}{
 		{"refused", local, false, refused("127.0.0.1:8332"), "connection refused (is bitcoind running with server=1?"},
+		{"electrum refused", config.Endpoint{Kind: config.KindElectrum, URL: "tcp://127.0.0.1:50001"}, false, refused("127.0.0.1:50001"), "(is the Electrum server (electrs, Fulcrum) running?"},
 		{"proxy refused", tor, true, refused("127.0.0.1:9050"), "(is the proxy running? for .onion: is Tor running?)"},
 		{"401", local, false, &bitcoind.AuthError{Status: 401}, "rpc auth failed (HTTP 401) (wrong username/password, or a stale cookie)"},
 		{"403", local, false, &bitcoind.AuthError{Status: 403}, "rpcwhitelist"},

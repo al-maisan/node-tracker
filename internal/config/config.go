@@ -30,6 +30,7 @@ import (
 // its fields below and give it a constructor in package app.
 const (
 	KindBitcoind = "bitcoind"
+	KindElectrum = "electrum"
 	KindEsplora  = "esplora"
 	KindTelegram = "telegram"
 
@@ -41,7 +42,7 @@ const (
 )
 
 var (
-	NodeKinds      = []string{KindBitcoind}
+	NodeKinds      = []string{KindBitcoind, KindElectrum}
 	ReferenceKinds = []string{KindBitcoind, KindEsplora}
 	NotifierKinds  = []string{KindTelegram}
 	proxySchemes   = []string{"socks5", "socks5h", "http", "https"}
@@ -370,11 +371,16 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 	var proxy *url.URL
 	if e.Proxy != "" {
 		proxy = checkProxy(v, p+".proxy", e.Proxy)
+		if proxy != nil && e.Kind == KindElectrum && proxy.Scheme != "socks5" && proxy.Scheme != "socks5h" {
+			v.bad(p+".proxy", e.Proxy, "electrum needs a SOCKS proxy: socks5:// or socks5h://")
+			proxy = nil
+		}
 	}
-	u := checkURL(v, p+".url", e.URL, e.AllowInsecure, true)
+	u := checkURL(v, p+".url", e.URL, e.Kind, e.AllowInsecure, true)
 	if u == nil {
 		return
 	}
+	plain, _ := urlSchemes(e.Kind)
 	e.Name = e.Kind + ":" + u.Host
 	if IsOnionHost(u.Hostname()) {
 		e.Timeout = min(max(c.Timeout, onionTimeout), c.Interval)
@@ -382,6 +388,7 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 		if e.Proxy == "" {
 			from = " (environment)"
 			var err error
+			// nil for electrum's tcp://: the variables are for http(s)
 			if proxy, err = http.ProxyFromEnvironment(&http.Request{URL: u}); err != nil {
 				v.errf(p+".url", "invalid proxy in the environment (HTTP_PROXY / HTTPS_PROXY)")
 				return
@@ -393,15 +400,15 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 		}
 		// Plain http is fine only up to a local proxy: from there, Tor
 		// encrypts. A remote proxy would see the RPC credentials.
-		if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
-			v.bad(p+".url", e.URL, "plain http to .onion needs a loopback proxy; %q%s would see the RPC credentials. Use a local Tor, or set allow_insecure: true if that network is trusted",
-				redactURL(proxy.String()), from)
+		if proxy != nil && u.Scheme == plain && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
+			v.bad(p+".url", e.URL, "plain %s to .onion needs a loopback proxy; %q%s would see the RPC credentials. Use a local Tor, or set allow_insecure: true if that network is trusted",
+				plain, redactURL(proxy.String()), from)
 		}
-	} else if proxy != nil && u.Scheme == "http" && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
+	} else if proxy != nil && u.Scheme == plain && !e.AllowInsecure && !IsLoopback(proxy.Hostname()) {
 		// Plain http is allowed for loopback hosts, but a proxy set here is
 		// used for them too, and would see (and could change) the traffic.
 		// The environment's proxy skips loopback hosts.
-		v.bad(p+".proxy", e.Proxy, "plain http url needs a loopback proxy; this one would see the RPC credentials and heights. Use https, a local proxy, or allow_insecure: true if that network is trusted")
+		v.bad(p+".proxy", e.Proxy, "plain %s url needs a loopback proxy; this one would see the RPC credentials and heights. Use https, a local proxy, or allow_insecure: true if that network is trusted", plain)
 	}
 
 	if e.TorControl != "" {
@@ -435,9 +442,9 @@ func (e *Endpoint) validate(v *validator, p string, kinds []string, c *Config) {
 		case hasUser:
 			e.Password = v.secret(p+".password", e.PasswordFile, e.PasswordEnv, e.Password)
 		}
-	case KindEsplora:
+	case KindEsplora, KindElectrum:
 		if e.CookieFile != "" || e.Username != "" || e.PasswordFile != "" || e.PasswordEnv != "" {
-			v.errf(p, "esplora takes no auth fields")
+			v.errf(p, "%s takes no auth fields", e.Kind)
 		}
 	}
 }
@@ -486,7 +493,7 @@ func (n *Notifier) validate(v *validator, p string) {
 		}
 		if n.APIURL == "" {
 			n.APIURL = DefaultTelegramAPI
-		} else if u := checkURL(v, p+".api_url", n.APIURL, false, false); u != nil && u.Scheme == "http" && proxy != nil && !IsLoopback(proxy.Hostname()) {
+		} else if u := checkURL(v, p+".api_url", n.APIURL, n.Kind, false, false); u != nil && u.Scheme == "http" && proxy != nil && !IsLoopback(proxy.Hostname()) {
 			// The proxy is used for loopback too, and would see the token.
 			v.bad(p+".proxy", n.Proxy, "plain http api_url needs a loopback proxy; this one would see the bot token. Use https, or a local proxy")
 		}
@@ -640,30 +647,60 @@ func resolveSecret(v *validator, p, file, env string) Secret {
 	}
 }
 
-// checkURL validates a URL: absolute http(s), a valid host, no credentials,
-// and plain http only for loopback hosts unless allowInsecure. endpoint is
-// set for nodes and references: they have allow_insecure, and plain http to
-// .onion hosts is fine for them through a local proxy (Tor encrypts; the
-// caller checks the proxy). Errors show the URL with userinfo redacted, and
-// never url.Parse's error for raw, which quotes the input.
-func checkURL(v *validator, p, raw string, allowInsecure, endpoint bool) *url.URL {
+// urlSchemes are the URL schemes of kind: plain and, if it has one,
+// encrypted. electrum is tcp:// only, as electrs serves no TLS.
+func urlSchemes(kind string) (plain, tls string) {
+	if kind == KindElectrum {
+		return "tcp", ""
+	}
+	return "http", "https"
+}
+
+// checkURL validates a URL of kind: absolute, one of its urlSchemes, a valid
+// host, no credentials, and plain only for loopback hosts unless
+// allowInsecure. endpoint is set for nodes and references: they have
+// allow_insecure, and plain http to .onion hosts is fine for them through a
+// local proxy (Tor encrypts; the caller checks the proxy). Errors show the
+// URL with userinfo redacted, and never url.Parse's error for raw, which
+// quotes the input.
+func checkURL(v *validator, p, raw, kind string, allowInsecure, endpoint bool) *url.URL {
+	plain, tls := urlSchemes(kind)
+	if tls == "" {
+		u, shown := parseURL(v, p, raw, "add "+plain+"://")
+		switch {
+		case u == nil:
+			return nil
+		case u.Scheme != plain || u.Host == "" || u.Port() == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "":
+			v.bad(p, shown, "must be %s://host:port", plain)
+			return nil
+		}
+		return checkHost(v, p, u, shown, plain, "set allow_insecure: true if the network is trusted (e.g. LAN, WireGuard)", allowInsecure, endpoint)
+	}
 	u, shown := parseURL(v, p, raw, "add http:// or https://")
 	if u == nil {
 		return nil
 	}
+	if u.Scheme != plain && u.Scheme != tls || u.Host == "" {
+		v.bad(p, shown, "must be an absolute http(s) URL")
+		return nil
+	}
+	return checkHost(v, p, u, shown, plain, "use https or set allow_insecure: true (e.g. LAN)", allowInsecure, endpoint)
+}
+
+// checkHost is checkURL's check of u's credentials and host. fix tells how
+// to avoid the plain scheme.
+func checkHost(v *validator, p string, u *url.URL, shown, plain, fix string, allowInsecure, endpoint bool) *url.URL {
 	host := u.Hostname()
 	switch {
-	case u.Scheme != "http" && u.Scheme != "https" || u.Host == "":
-		v.bad(p, shown, "must be an absolute http(s) URL")
 	case u.User != nil:
 		v.bad(p, shown, "must not contain credentials; use the auth fields")
 	case badHost(host) != "":
 		v.bad(p, shown, "%s", badHost(host))
 	case IsOnionHost(host) && badOnion(host) != "":
 		v.bad(p, shown, "%s", badOnion(host))
-	case u.Scheme == "http" && !allowInsecure && !IsLoopback(host) && endpoint && !IsOnionHost(host):
-		v.bad(p, shown, "plain http is only allowed for loopback and .onion hosts; use https or set allow_insecure: true (e.g. LAN)")
-	case u.Scheme == "http" && !IsLoopback(host) && !endpoint:
+	case u.Scheme == plain && !allowInsecure && !IsLoopback(host) && endpoint && !IsOnionHost(host):
+		v.bad(p, shown, "plain %s is only allowed for loopback and .onion hosts; %s", plain, fix)
+	case u.Scheme == plain && !IsLoopback(host) && !endpoint:
 		v.bad(p, shown, "plain http is only allowed for loopback hosts; use https")
 	default:
 		return u

@@ -154,7 +154,7 @@ Durations use Go syntax: `90s`, `5m`, `1h30m`.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | *required* | Unique. 1–64 of `A–Z a–z 0–9 . _ -`. Shown in alerts. |
-| `node` | endpoint | the [local bitcoind](#auto-detection) | The node being watched. Kinds: `bitcoind`. |
+| `node` | endpoint | the [local bitcoind](#auto-detection) | The node being watched. Kinds: `bitcoind`, `electrum`. |
 | `references` | list of endpoints | [by chain](#minimal-config) | Independent views of the chain tip. Kinds: `esplora`, `bitcoind`. `[]` for none. |
 | `reference_outlier` | integer | `6` | With 3+ responding references, a reference more than this many blocks above all the others is ignored (and logged). `0` turns it off. |
 | `alert.threshold` | integer | `3` | `LAGGING` when lag **>** this many blocks. |
@@ -246,6 +246,33 @@ Esplora REST API: `GET {url}/blocks/tip/height`. A query in `url` (e.g.
 | `allow_insecure` | Allow plain `http://` to a non-loopback host. |
 | `proxy` | Optional proxy for this endpoint only. |
 
+### `kind: electrum`
+
+An Electrum server (electrs, Fulcrum, ElectrumX), asked the way wallets
+such as Sparrow ask it: JSON-RPC over plain TCP, `server.version`, then
+`blockchain.headers.subscribe`, whose height is the server's tip. Watching
+the server a wallet uses checks the wallet's whole path: Tor, the Electrum
+server and the bitcoind behind it. Nodes only, not references.
+
+| Key | Meaning |
+|---|---|
+| `url` | `tcp://host:port`, e.g. `tcp://127.0.0.1:50001` or `tcp://<56 characters>.onion:50001`. TLS (`ssl://`) is not supported. |
+| `allow_insecure` | Allow plain TCP to a host that is neither loopback nor `.onion`, e.g. on a LAN or over WireGuard. |
+| `proxy` | Optional SOCKS proxy (`socks5://` or `socks5h://`) for this endpoint only. |
+| `tor_control` | As for `bitcoind`. |
+
+There is no auth: the Electrum protocol has none. The proxy environment
+variables are for HTTP and are not used; a `.onion` host without `proxy:`
+goes through `socks5://127.0.0.1:9050`. The server reports no chain, so the
+default references are mainnet ones: set `references` for another chain.
+
+```yaml
+node:
+  kind: electrum
+  url: tcp://<56 characters>.onion:50001
+  tor_control: unix:/run/tor/control
+```
+
 ### Plain HTTP
 
 `http://` is accepted without extra settings only for `localhost`,
@@ -325,7 +352,7 @@ node:
   Tor's SOCKS port as the default, which is then written into the config
   explicitly. Give a proxy without credentials, or a local forwarder that
   adds the login itself.
-- Plain `http://` is allowed without `allow_insecure` only if that proxy is
+- Plain `http://` (or `tcp://` for `electrum`) is allowed without `allow_insecure` only if that proxy is
   on a loopback address (`127.0.0.0/8`, `::1`, `localhost`). From there on
   Tor encrypts, but the hop to a proxy elsewhere, e.g. Tor on another LAN
   host, carries the RPC credentials in clear. That needs

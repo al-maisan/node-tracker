@@ -280,10 +280,12 @@ internal/monitor/            tick: sample → classify → debounce → outbox �
 internal/state/              state file: flock, atomic save, outbox
 internal/source/             Source interface, height sanity checks
 internal/source/bitcoind/    JSON-RPC (cookie re-read per call, or user/password)
+internal/source/electrum/    Electrum protocol over TCP (electrs, Fulcrum), as wallets use it
 internal/source/esplora/     Esplora REST
 internal/notify/             Message, Event, rendering, retry/backoff
 internal/notify/telegram/    Bot API
 internal/httpx/              hardened HTTP client, body limits, URL redaction
+internal/socks/              SOCKS5 CONNECT for plain-TCP sources (net/http has its own)
 internal/torctl/             Tor control port: authenticate, SIGNAL NEWNYM
 internal/explain/            plain-words causes of node, reference and Telegram errors (check, test-notify, setup, alerts)
 internal/service/            install-service: render, write and enable the units
@@ -486,8 +488,8 @@ because a person reads them.
 ## 8. Dependencies
 
 - Go standard library only, plus one YAML parser (`go.yaml.in/yaml/v3`).
-- No Telegram, JSON-RPC or retry libraries: each is a few dozen lines and
-  easier to audit than a dependency.
+- No Telegram, JSON-RPC, Electrum, SOCKS or retry libraries: each is a few
+  dozen lines and easier to audit than a dependency.
 
 ## 9. Testing and quality
 

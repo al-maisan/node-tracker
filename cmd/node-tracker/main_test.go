@@ -361,6 +361,53 @@ func TestOnionNodeThroughProxy(t *testing.T) {
 	}
 }
 
+// An electrum node on a .onion host is asked over Tor, as a wallet would
+// (server.version, then blockchain.headers.subscribe), through the default
+// SOCKS proxy unless one is set; tor_control is accepted for it.
+func TestElectrumOnionNode(t *testing.T) {
+	const onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+	w := newWorld(t)
+	w.tip.Store(938266)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				r := bufio.NewReader(c)
+				r.ReadString('\n')
+				r.ReadString('\n')
+				fmt.Fprintf(c, "{\"id\":1,\"result\":[\"electrs/0.12.1\",\"1.4\"]}\n{\"id\":2,\"result\":{\"height\":%d,\"hex\":\"00\"}}\n", 938265)
+			}()
+		}
+	}()
+	socks := newSOCKS5(t, ln.Addr().String())
+	cfg, _ := w.config(t)
+	b, _ := os.ReadFile(cfg)
+	node := fmt.Sprintf("{kind: electrum, url: tcp://%s:50001, proxy: socks5://%s, tor_control: unix:/run/tor/control}", onion, socks.addr)
+	os.WriteFile(cfg, []byte(strings.Replace(string(b), "{kind: bitcoind, url: "+w.srv.URL+"/rpc, username: u, password_env: NT_TEST_PW}", node, 1)), 0o600)
+
+	code, out, errs := exec(t, "check", "-config", cfg)
+	if code != exitOK || !strings.Contains(out, "btc     OK     938265") {
+		t.Fatalf("check: code=%d out=%q\n%s", code, out, errs)
+	}
+	if !regexp.MustCompile(`btc +electrum:` + onion + `:50001 +socks5://` + socks.addr + `\n`).MatchString(out) {
+		t.Errorf("check output lacks the electrum node and its proxy:\n%s", out)
+	}
+	socks.mu.Lock()
+	defer socks.mu.Unlock()
+	if len(socks.dialed) != 1 || socks.dialed[0] != onion+":50001" {
+		t.Fatalf("proxy dialed %q, want only the node", socks.dialed)
+	}
+}
+
 const envChild = "NT_TEST_ENV_PROXY_CHECK"
 
 // A .onion node without proxy goes through the environment's proxy, as
