@@ -157,6 +157,9 @@ func (m *Monitor) Tick(ctx context.Context, d *state.Data, deliverBy time.Durati
 			e.Since = next.Since
 			m.Log.Info("state unchanged, sending a reminder", "target", t.Name, "state", next.Current,
 				"since", next.Since, "lag", o.Lag, "node", o.Node, "tip", o.Tip, "err", o.Err)
+			if n := d.DropReminders(t.Name); n > 0 {
+				m.Log.Warn("replacing undelivered reminders with a newer one", "target", t.Name, "dropped", n)
+			}
 		}
 		if n := d.Enqueue(e, t.Notify, m.OutboxLimit); n > 0 {
 			m.Log.Error("outbox full, dropped oldest undelivered alerts", "dropped", n)

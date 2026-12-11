@@ -89,7 +89,9 @@ Rules:
   `repeat` or more after the last alert about it. `OK` is never repeated.
   The time of the last alert is kept in the state file, so `once` runs
   remind as the daemon does. A state saved before this existed counts from
-  the time of its change.
+  the time of its change. A new reminder replaces the target's undelivered
+  ones, so while alerts can't be delivered, reminders don't pile up in the
+  outbox and push out the state changes.
 - **Debounce:** a change must be seen for `for` samples in a row (default
   2) before the state changes. This stops flapping, e.g. when a reference
   sees a new block a few seconds before the node does. Samples count in two

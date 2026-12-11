@@ -74,6 +74,17 @@ func (d *Data) Enqueue(e notify.Event, notifiers []string, limit int) (dropped i
 	return dropped
 }
 
+// DropReminders removes target's undelivered reminders (From == To), which a
+// newer reminder supersedes, so reminders can't pile up while delivery fails
+// and push state changes out of the outbox. It returns how many it removed.
+func (d *Data) DropReminders(target string) int {
+	n := len(d.Outbox)
+	d.Outbox = slices.DeleteFunc(d.Outbox, func(p Pending) bool {
+		return p.Event.Target == target && p.Event.From == p.Event.To
+	})
+	return n - len(d.Outbox)
+}
+
 // Compact removes fully delivered events.
 func (d *Data) Compact() {
 	d.Outbox = slices.DeleteFunc(d.Outbox, func(p Pending) bool { return len(p.Notifiers) == 0 })

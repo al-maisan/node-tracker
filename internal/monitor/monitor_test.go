@@ -519,3 +519,24 @@ func TestRepeatAcrossOnceRuns(t *testing.T) {
 		t.Errorf("alerts = %v, want %v", rec.got, want)
 	}
 }
+
+// While delivery fails, a new reminder replaces the undelivered ones, so they
+// can't pile up and push the state change out of the outbox.
+func TestRemindersDoNotPileUp(t *testing.T) {
+	tick := 0
+	rec := &recorder{fail: 1000}
+	m := newMonitor(&tick, rec)
+	m.Targets[0].Rule.Repeat = time.Second
+	m.Targets[0].Node = &script{name: "node", steps: []any{100}, tick: &tick}
+	m.OutboxLimit = 3
+	d := &state.Data{Targets: map[string]health.Target{}}
+	for tick = range 20 {
+		m.Tick(context.Background(), d, time.Second)
+	}
+	rec.fail = 0
+	m.Tick(context.Background(), d, time.Second)
+	want := []string{"🔴 btc is lagging", "🔴 btc is still lagging"}
+	if !reflect.DeepEqual(rec.got[:2], want) || len(rec.got) > 3 {
+		t.Fatalf("alerts = %v, want %v then at most one more reminder", rec.got, want)
+	}
+}
