@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,13 +48,15 @@ var sources = map[string]func(config.Endpoint, *http.Client) source.Source{
 }
 
 // TCPDialer dials directly, or through proxy, a validated SOCKS5 proxy URL.
+// A proxy without port uses 1080, as net/http does for the http kinds.
 func TCPDialer(proxy string) electrum.Dialer {
 	if proxy == "" {
 		var d net.Dialer
 		return func(ctx context.Context, addr string) (net.Conn, error) { return d.DialContext(ctx, "tcp", addr) }
 	}
 	u, _ := url.Parse(proxy) // validated
-	return func(ctx context.Context, addr string) (net.Conn, error) { return socks.Dial(ctx, u.Host, addr) }
+	host := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), "1080"))
+	return func(ctx context.Context, addr string) (net.Conn, error) { return socks.Dial(ctx, host, addr) }
 }
 
 var notifiers = map[string]func(config.Notifier, *http.Client) notify.Notifier{

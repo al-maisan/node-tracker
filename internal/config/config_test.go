@@ -795,6 +795,8 @@ func TestCheckEndpoint(t *testing.T) {
 		{Endpoint{Kind: KindElectrum, URL: "tcp://10.0.0.2:50001"}, NodeKinds, `node.url "tcp://10.0.0.2:50001": plain tcp is only allowed for loopback and .onion hosts; set allow_insecure`},
 		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1"}, NodeKinds, "must be tcp://host:port"},
 		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:50001/x"}, NodeKinds, "must be tcp://host:port"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:99999"}, NodeKinds, "port must be 1-65535"},
+		{Endpoint{Kind: KindElectrum, URL: "tcp://127.0.0.1:0"}, NodeKinds, "port must be 1-65535"},
 		{Endpoint{Kind: KindElectrum, URL: "ssl://127.0.0.1:50002"}, NodeKinds, "must be tcp://host:port"},
 		{Endpoint{Kind: KindElectrum, URL: "127.0.0.1:50001"}, NodeKinds, "missing scheme; add tcp://"},
 		{Endpoint{Kind: KindElectrum, URL: "tcp://u:secret@127.0.0.1:50001"}, NodeKinds, "must not contain credentials"},

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -672,6 +673,10 @@ func checkURL(v *validator, p, raw, kind string, allowInsecure, endpoint bool) *
 			return nil
 		case u.Scheme != plain || u.Host == "" || u.Port() == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "":
 			v.bad(p, shown, "must be %s://host:port", plain)
+			return nil
+		}
+		if n, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || n == 0 {
+			v.bad(p, shown, "port must be 1-65535")
 			return nil
 		}
 		return checkHost(v, p, u, shown, plain, "set allow_insecure: true if the network is trusted (e.g. LAN, WireGuard)", allowInsecure, endpoint)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -102,5 +103,37 @@ func TestNotifierProxy(t *testing.T) {
 	}).CheckToken(context.Background())
 	if err != nil || user != "nt_test_bot" || len(seen) != 1 || <-seen != "GET 127.0.0.1:1/bot1:T/getMe" {
 		t.Fatalf("CheckToken = %q, %v; the proxy saw %d requests", user, err, len(seen))
+	}
+}
+
+// TCPDialer goes through the proxy's port, or 1080 if it has none, as
+// net/http does.
+func TestTCPDialer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan bool, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err == nil {
+			got <- true
+			c.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	TCPDialer("socks5h://"+ln.Addr().String())(ctx, "x.onion:50001") // fails: not a proxy
+	if !<-got {
+		t.Error("proxy not dialed")
+	}
+	_, err = TCPDialer("socks5h://127.0.0.1")(ctx, "x.onion:50001")
+	if err == nil || !strings.Contains(err.Error(), "socks connect tcp 127.0.0.1:1080->") {
+		t.Errorf("no port: err = %v, want the proxy at 127.0.0.1:1080", err)
+	}
+	c, err := TCPDialer("")(ctx, ln.Addr().String())
+	if err == nil {
+		c.Close()
 	}
 }
