@@ -17,6 +17,13 @@ var subjects = map[health.State]string{
 	health.NoReference: "🟡 %s: no reference reachable",
 }
 
+// still is the subject of a reminder that a bad state holds.
+var still = map[health.State]string{
+	health.Lagging:     "🔴 %s is still lagging",
+	health.NodeDown:    "⚫ %s: node still unreachable",
+	health.NoReference: "🟡 %s: still no reference reachable",
+}
+
 // was names a previous state in plain words.
 var was = map[health.State]string{
 	health.OK:          "in sync",
@@ -25,8 +32,12 @@ var was = map[health.State]string{
 	health.NoReference: "no independent reference answered",
 }
 
-// Render turns a state change into a message.
+// Render turns a state change or reminder into a message.
 func Render(e Event) Message {
+	subject := subjects[e.To]
+	if e.From == e.To {
+		subject = still[e.To]
+	}
 	var b strings.Builder
 	if e.To != health.NodeDown {
 		fmt.Fprintf(&b, "Node height: %s\n", Num(e.Node))
@@ -45,11 +56,15 @@ func Render(e Event) Message {
 			fmt.Fprintf(&b, "Error: %s\n", e.Err)
 		}
 	}
-	if w, ok := was[e.From]; ok {
+	if e.From == e.To {
+		if !e.Since.IsZero() {
+			fmt.Fprintf(&b, "Since: %s (%s)\n", stamp(e.Since), span(e.At.Sub(e.Since)))
+		}
+	} else if w, ok := was[e.From]; ok {
 		fmt.Fprintf(&b, "Was: %s\n", w)
 	}
 	fmt.Fprintf(&b, "At: %s", stamp(e.At))
-	return Message{Subject: fmt.Sprintf(subjects[e.To], e.Target), Body: b.String()}
+	return Message{Subject: fmt.Sprintf(subject, e.Target), Body: b.String()}
 }
 
 // Row is one target's line in a status report.
@@ -117,6 +132,24 @@ func via(src string) string {
 		return ""
 	}
 	return " (" + src + ")"
+}
+
+// span formats d in days, hours and minutes: "1d 2h 5m", "45m".
+func span(d time.Duration) string {
+	m := int64(max(d, 0) / time.Minute)
+	var parts []string
+	for _, u := range []struct {
+		n    int64
+		unit string
+	}{{m / 1440, "d"}, {m / 60 % 24, "h"}, {m % 60, "m"}} {
+		if u.n > 0 {
+			parts = append(parts, strconv.FormatInt(u.n, 10)+u.unit)
+		}
+	}
+	if len(parts) == 0 {
+		return "0m"
+	}
+	return strings.Join(parts, " ")
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.DateTime + " UTC") }

@@ -59,6 +59,7 @@ targets:
       recover_threshold: 1    # optional; back to OK at 1 block or less (default: threshold)
       for: 2                  # optional; a change must be seen 2 ticks in a row (default 2)
       # down_for: 10          # optional; NODE_DOWN only after 10 ticks, e.g. for a node over Tor (default: for)
+      # repeat: 1h            # optional; alert a bad state again every hour while it lasts (default: off)
 
     notify: [telegram]        # optional; default: every notifier
 

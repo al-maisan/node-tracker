@@ -29,11 +29,12 @@ const (
 
 // Rule configures how a target is judged.
 type Rule struct {
-	Threshold uint64 // LAGGING when lag > Threshold
-	Recover   uint64 // back to OK when lag <= Recover (Recover <= Threshold)
-	For       int    // a change must be seen For samples in a row (>= 1)
-	DownFor   int    // a change to NODE_DOWN needs this many instead; 0 = For
-	Outlier   uint64 // with 3+ references, ignore one more than this many blocks above all others; 0 = off
+	Threshold uint64        // LAGGING when lag > Threshold
+	Recover   uint64        // back to OK when lag <= Recover (Recover <= Threshold)
+	For       int           // a change must be seen For samples in a row (>= 1)
+	DownFor   int           // a change to NODE_DOWN needs this many instead; 0 = For
+	Outlier   uint64        // with 3+ references, ignore one more than this many blocks above all others; 0 = off
+	Repeat    time.Duration // alert a bad state again this often while it lasts; 0 = off
 }
 
 // Reading is the result of querying one source.
@@ -168,14 +169,16 @@ type Target struct {
 	Candidate State     `json:"candidate,omitempty"`
 	Seen      int       `json:"seen,omitempty"`
 	LastLag   State     `json:"last_lag,omitempty"` // last debounced OK/LAGGING verdict, for hysteresis
+	Alerted   time.Time `json:"alerted,omitzero"`   // last alert about Current (change or reminder); zero: Since
 }
 
 // Lagging reports whether the last lag verdict was LAGGING.
 func (t Target) Lagging() bool { return t.LastLag == Lagging }
 
 // Step feeds one observed state into the debouncer. It returns the new
-// target state and whether a change must be alerted. The very first state of
-// a target is set silently when it is OK.
+// target state and whether to alert: on a change, or, with r.Repeat set, as
+// a reminder once a bad state was observed again r.Repeat after its last
+// alert. The very first state of a target is set silently when it is OK.
 //
 // Samples count in two groups: OK, and "not OK" (LAGGING, NODE_DOWN,
 // NO_REFERENCE). Bad states count together, so LAGGING, NODE_DOWN, LAGGING
@@ -186,7 +189,23 @@ func (t Target) Lagging() bool { return t.LastLag == Lagging }
 // times.
 func Step(t Target, observed State, r Rule, now time.Time) (next Target, alert bool) {
 	if observed == t.Current {
-		return Target{Current: t.Current, Since: t.Since, LastLag: t.LastLag}, false
+		next = Target{Current: t.Current, Since: t.Since, LastLag: t.LastLag, Alerted: t.Alerted}
+		if r.Repeat <= 0 || observed == OK {
+			return next, false
+		}
+		last := t.Alerted
+		if last.IsZero() { // state written before reminders existed
+			last = t.Since
+		}
+		if now.Before(last) { // the clock went back: restart the wait
+			next.Alerted = now
+			return next, false
+		}
+		if now.Sub(last) < r.Repeat {
+			return next, false
+		}
+		next.Alerted = now
+		return next, true
 	}
 	if t.Seen > 0 && (observed == OK) == (t.Candidate == OK) {
 		t.Seen++
@@ -203,6 +222,9 @@ func Step(t Target, observed State, r Rule, now time.Time) (next Target, alert b
 	}
 	alert = !(t.Current == Unknown && observed == OK)
 	next = Target{Current: observed, Since: now, LastLag: t.LastLag}
+	if alert {
+		next.Alerted = now
+	}
 	if observed == OK || observed == Lagging {
 		next.LastLag = observed
 	}

@@ -143,16 +143,21 @@ func (m *Monitor) Tick(ctx context.Context, d *state.Data, deliverBy time.Durati
 		next, alert := health.Step(prev, o.State, t.Rule, now)
 		d.Targets[t.Name] = next
 		m.newnym(ctx, d, t, prev, o.State, next.Current, now)
-		if next.Current == prev.Current {
-			continue
+		changed := next.Current != prev.Current
+		if changed {
+			m.Log.Info("state changed", "target", t.Name, "from", prev.Current, "to", next.Current,
+				"lag", o.Lag, "node", o.Node, "tip", o.Tip, "tip_from", o.TipFrom, "err", o.Err)
 		}
-		m.Log.Info("state changed", "target", t.Name, "from", prev.Current, "to", next.Current,
-			"lag", o.Lag, "node", o.Node, "tip", o.Tip, "tip_from", o.TipFrom, "err", o.Err)
 		if !alert {
 			continue
 		}
 		e := notify.Event{Target: t.Name, From: prev.Current, To: next.Current, Lag: o.Lag,
 			Node: o.Node, Tip: o.Tip, TipFrom: o.TipFrom, Err: o.Err, At: now}
+		if !changed {
+			e.Since = next.Since
+			m.Log.Info("state unchanged, sending a reminder", "target", t.Name, "state", next.Current,
+				"since", next.Since, "lag", o.Lag, "node", o.Node, "tip", o.Tip, "err", o.Err)
+		}
 		if n := d.Enqueue(e, t.Notify, m.OutboxLimit); n > 0 {
 			m.Log.Error("outbox full, dropped oldest undelivered alerts", "dropped", n)
 		}

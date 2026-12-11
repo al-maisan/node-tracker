@@ -487,3 +487,35 @@ func TestPruneDropsNewnymOfRemovedTarget(t *testing.T) {
 		t.Fatalf("newnym = %v", d.Newnym)
 	}
 }
+
+// alert.repeat: a bad state is alerted again while it lasts, also across
+// `once` runs that keep state only in the file.
+func TestRepeatAcrossOnceRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	rec := &recorder{}
+	var tick int
+	for tick = range len(nodeSteps) + 1 {
+		s, err := state.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := newMonitor(&tick, rec)
+		m.Targets[0].Rule.Repeat = time.Second
+		if _, _, err := m.Tick(context.Background(), d, time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Save(d); err != nil {
+			t.Fatal(err)
+		}
+		s.Close()
+	}
+	want := []string{"🔴 btc is lagging", "🔴 btc is still lagging", "🟢 btc is in sync",
+		"⚫ btc: node unreachable", "⚫ btc: node still unreachable"}
+	if !reflect.DeepEqual(rec.got, want) {
+		t.Errorf("alerts = %v, want %v", rec.got, want)
+	}
+}

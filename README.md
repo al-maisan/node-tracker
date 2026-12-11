@@ -100,7 +100,8 @@ Each check reads the node and the references in parallel. The tip is the
 *highest* height seen (references and the node's own headers), so a stale
 reference can never hide a lagging node; the lag is the tip minus the
 node's height. A state change (`OK`, `LAGGING`, `NODE_DOWN`,
-`NO_REFERENCE`) must hold for a few checks before it is alerted. Details:
+`NO_REFERENCE`) must hold for a few checks before it is alerted;
+`alert.repeat` can repeat the alert while a problem lasts. Details:
 [docs/design.md](docs/design.md).
 
 ## Why not …?

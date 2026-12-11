@@ -86,6 +86,12 @@ func TestRender(t *testing.T) {
 			"🟢 orendil is in sync", []string{"Was: lagging\n"}, "LAGGING"},
 		{Event{Target: "orendil", To: health.Lagging, From: health.NoReference, At: at},
 			"🔴 orendil is lagging", []string{"Was: no independent reference answered\n"}, "NO_REFERENCE"},
+		{Event{Target: "anardil", From: health.Lagging, To: health.Lagging, Lag: 46713, Node: 933000, Tip: 979713, At: at, Since: at.Add(-26*time.Hour - 5*time.Minute)},
+			"🔴 anardil is still lagging", []string{"Lag: 46713 blocks\n", "Since: 2026-10-31 06:25:00 UTC (1d 2h 5m)\nAt: "}, "Was:"},
+		{Event{Target: "orendil", From: health.NodeDown, To: health.NodeDown, Err: "rpc error -1: odd", At: at, Since: at.Add(-time.Hour)},
+			"⚫ orendil: node still unreachable", []string{"Error: rpc error -1: odd\nSince: 2026-11-01 07:30:00 UTC (1h)\n"}, "Lag"},
+		{Event{Target: "orendil", From: health.NoReference, To: health.NoReference, Err: "esplora:mempool.space: HTTP 503", At: at},
+			"🟡 orendil: still no reference reachable", []string{"Details: esplora:mempool.space: HTTP 503\nAt: "}, "Since"},
 	}
 	for _, tt := range tests {
 		m := Render(tt.e)
@@ -144,5 +150,16 @@ func TestTag(t *testing.T) {
 	}
 	if got := Tag("", m); got != m {
 		t.Errorf("Tag without a name = %+v", got)
+	}
+}
+
+func TestSpan(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		-time.Minute: "0m", 59 * time.Second: "0m", 45 * time.Minute: "45m", time.Hour: "1h",
+		25*time.Hour + 61*time.Second: "1d 1h 1m", 48 * time.Hour: "2d",
+	} {
+		if got := span(d); got != want {
+			t.Errorf("span(%s) = %q, want %q", d, got, want)
+		}
 	}
 }

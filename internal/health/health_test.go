@@ -367,3 +367,66 @@ func TestErrorTextIsSanitized(t *testing.T) {
 		t.Fatalf("Err = %q", o.Err)
 	}
 }
+
+// With Repeat set, a bad state is alerted again once it was seen Repeat
+// after its last alert; OK never is, and without Repeat nothing repeats.
+func TestStepRepeat(t *testing.T) {
+	r := Rule{Threshold: 3, Recover: 1, For: 1, Repeat: time.Hour}
+	t0 := time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC)
+	tgt, alert := Step(Target{Current: OK, LastLag: OK}, Lagging, r, t0)
+	if !alert || !tgt.Alerted.Equal(t0) {
+		t.Fatalf("change: alert=%v %+v", alert, tgt)
+	}
+	steps := []struct {
+		after time.Duration
+		obs   State
+		alert bool
+	}{
+		{59 * time.Minute, Lagging, false},
+		{61 * time.Minute, NodeDown, true}, // a different bad state is a change (For 1)
+		{90 * time.Minute, NodeDown, false},
+		{121 * time.Minute, NodeDown, true},
+		{180 * time.Minute, NodeDown, false},
+		{182 * time.Minute, NodeDown, true},
+		{300 * time.Minute, OK, true},
+		{600 * time.Minute, OK, false},
+	}
+	for _, s := range steps {
+		now := t0.Add(s.after)
+		var got bool
+		tgt, got = Step(tgt, s.obs, r, now)
+		if got != s.alert || got && !tgt.Alerted.Equal(now) {
+			t.Fatalf("%s %s: alert=%v %+v, want %v", s.after, s.obs, got, tgt, s.alert)
+		}
+	}
+	r.Repeat = 0
+	if _, alert := Step(Target{Current: Lagging, Since: t0}, Lagging, r, t0.Add(48*time.Hour)); alert {
+		t.Fatal("no repeat without Repeat")
+	}
+}
+
+// State saved before reminders existed has no Alerted: Since counts.
+func TestStepRepeatOldState(t *testing.T) {
+	r := Rule{For: 1, Repeat: time.Hour}
+	t0 := time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC)
+	old := Target{Current: Lagging, Since: t0}
+	if _, alert := Step(old, Lagging, r, t0.Add(30*time.Minute)); alert {
+		t.Fatal("reminded before Repeat")
+	}
+	if next, alert := Step(old, Lagging, r, t0.Add(2*time.Hour)); !alert || next.Since != t0 {
+		t.Fatalf("alert=%v %+v", alert, next)
+	}
+}
+
+// A clock that goes back restarts the wait instead of stalling reminders.
+func TestStepRepeatClockBack(t *testing.T) {
+	r := Rule{For: 1, Repeat: time.Hour}
+	t0 := time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC)
+	tgt, alert := Step(Target{Current: NodeDown, Since: t0, Alerted: t0}, NodeDown, r, t0.Add(-24*time.Hour))
+	if alert || !tgt.Alerted.Equal(t0.Add(-24*time.Hour)) {
+		t.Fatalf("alert=%v %+v", alert, tgt)
+	}
+	if _, alert = Step(tgt, NodeDown, r, t0.Add(-23*time.Hour)); !alert {
+		t.Fatal("no reminder an hour after the clock went back")
+	}
+}

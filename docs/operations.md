@@ -568,7 +568,7 @@ still `LAGGING`.
 
 - Logs go to stderr: human-readable text by default, or `-log-format json`
   for log shippers.
-- `info` (default): starts and stops, state changes, delivered alerts.
+- `info` (default): starts and stops, state changes, reminders, delivered alerts.
 - `warn`: a source call failed, a config warning (`check` lists those in
   its verdict instead), or a lock conflict.
 - `error`: an alert could not be delivered (it will be retried), or saving
@@ -603,7 +603,8 @@ host.
   `retry_after` is honoured. Errors that retrying can't fix, such as a bad
   token or chat id, are not retried within the tick.
 - Undelivered alerts are retried on every tick, in order. Each alert shows
-  the time of the state change, so late alerts are recognisable.
+  the time of the state change (reminders: of the reminder, plus when the
+  state began), so late alerts are recognisable.
 - A message the notifier rejects outright is dropped, with an error log,
   once a later message to the same notifier gets through, so rejected
   messages don't hold up the ones behind them. If every message fails
