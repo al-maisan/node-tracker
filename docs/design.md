@@ -80,9 +80,18 @@ Each target is always in exactly one state:
 
 Rules:
 
-- An alert is sent **only on a state change** (no repeats while the state
-  stays the same). This is the "crossed upward / downward" behaviour:
-  `OK → LAGGING` is the upward crossing, `LAGGING → OK` the downward one.
+- An alert is sent **on a state change**. This is the "crossed upward /
+  downward" behaviour: `OK → LAGGING` is the upward crossing, `LAGGING →
+  OK` the downward one.
+- **Optional reminders:** with `repeat` set (e.g. `1h`, default off), a bad
+  state (`LAGGING`, `NODE_DOWN`, `NO_REFERENCE`) is alerted again ("still
+  lagging", with the time it began) when a tick sees that same state
+  `repeat` or more after the last alert about it. `OK` is never repeated.
+  The time of the last alert is kept in the state file, so `once` runs
+  remind as the daemon does. A state saved before this existed counts from
+  the time of its change. A new reminder replaces the target's undelivered
+  ones, so while alerts can't be delivered, reminders don't pile up in the
+  outbox and push out the state changes.
 - **Debounce:** a change must be seen for `for` samples in a row (default
   2) before the state changes. This stops flapping, e.g. when a reference
   sees a new block a few seconds before the node does. Samples count in two
@@ -124,7 +133,8 @@ it is fully unit-testable:
 - `Observe(sample, rule, lagging) → observation` classifies one sample.
   `lagging`, the last OK/LAGGING verdict, selects the threshold
   (hysteresis).
-- `Step(target, observed, rule, now) → (target, alert)` debounces.
+- `Step(target, observed, rule, now) → (target, alert)` debounces, and
+  decides when a reminder is due.
 
 ## 4. Architecture
 
@@ -179,7 +189,7 @@ that they send identical alerts.
 
 - **State file** (`state_file`, JSON) keeps, for each target: the current
   state, the candidate state with its "seen N times in a row" counter, the
-  time of the last change and, while the node is unreachable with
+  time of the last change and of the last alert about it and, while the node is unreachable with
   `tor_control`, the time of the last NEWNYM.
   - Writes are atomic (temp file + `fsync` + `rename`), so a crash never
     leaves a half-written file.
@@ -526,7 +536,6 @@ because a person reads them.
 
 - Ethereum source, Slack and email notifiers (designed for, see §4)
 - Prometheus `/metrics` endpoint
-- Repeat reminders while `LAGGING`
 - "Watch the watcher" heartbeat (dead-man switch)
 - Windows support (the state lock uses `flock`)
 

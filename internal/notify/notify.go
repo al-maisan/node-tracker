@@ -12,8 +12,9 @@ import (
 	"github.com/al-maisan/node-tracker/internal/health"
 )
 
-// Event is a debounced state change of a target. It is plain data so it can
-// be stored in the outbox as JSON; it is rendered only when sent.
+// Event is a debounced state change of a target, or a reminder that a bad
+// state still holds (From == To). It is plain data so it can be stored in
+// the outbox as JSON; it is rendered only when sent.
 type Event struct {
 	Target  string       `json:"target"`
 	From    health.State `json:"from"`
@@ -24,6 +25,7 @@ type Event struct {
 	TipFrom string       `json:"tip_from,omitempty"`
 	Err     string       `json:"err,omitempty"` // already free of secrets
 	At      time.Time    `json:"at"`
+	Since   time.Time    `json:"since,omitzero"` // reminders: when the state began
 }
 
 // Message is what a notifier delivers: a one-line subject and a plain-text

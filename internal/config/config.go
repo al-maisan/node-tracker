@@ -40,6 +40,7 @@ const (
 	DefaultTorControl  = "unix:/run/tor/control"   // Tor's control socket on Debian/Ubuntu; setup offers it
 	DefaultTimeout     = 10 * time.Second          // per call, if the config sets no timeout
 	MaxFor             = 100                       // most ticks alert.for and alert.down_for may ask for
+	MinRepeat          = time.Minute               // shortest alert.repeat
 )
 
 var (
@@ -127,10 +128,11 @@ type Endpoint struct {
 
 // Alert holds the thresholds. Pointers tell "unset" from 0.
 type Alert struct {
-	Threshold        *uint64 `yaml:"threshold,omitempty"`
-	RecoverThreshold *uint64 `yaml:"recover_threshold,omitempty"`
-	For              int     `yaml:"for,omitempty"`
-	DownFor          int     `yaml:"down_for,omitempty"` // default: For
+	Threshold        *uint64       `yaml:"threshold,omitempty"`
+	RecoverThreshold *uint64       `yaml:"recover_threshold,omitempty"`
+	For              int           `yaml:"for,omitempty"`
+	DownFor          int           `yaml:"down_for,omitempty"` // default: For
+	Repeat           time.Duration `yaml:"repeat,omitempty"`   // default: 0 (off)
 }
 
 // Notifier is an alert channel.
@@ -475,6 +477,9 @@ func (a *Alert) validate(v *validator, p string) {
 	}
 	if a.DownFor < 1 || a.DownFor > MaxFor {
 		v.errf(p+".down_for", "must be between 1 and %d", MaxFor)
+	}
+	if a.Repeat < 0 || a.Repeat > 0 && a.Repeat < MinRepeat {
+		v.errf(p+".repeat", "must be 0 (off) or at least %s", MinRepeat)
 	}
 }
 
