@@ -29,8 +29,11 @@ make srpm         # source RPM of the newest stable tag (rpmbuild)
 `make lint` needs shellcheck (Fedora: `sudo dnf install ShellCheck`;
 Debian/Ubuntu: `sudo apt install shellcheck`).
 
-CI runs `lint`, `test`, `test-ppa`, `test-copr`, `vuln` and `dist`, and
-checks the Homebrew formula syntax, on every pull request.
+CI runs `make ci` (`lint`, `test`, `test-ppa`, `test-copr`, `build`,
+`dist`, the Homebrew formula syntax) on every pull request, through
+[al-maisan/ci](https://github.com/al-maisan/ci)'s `go-ci.yml`, plus
+actionlint and zizmor on `.github`; `govulncheck` runs in the `deps`
+workflow. Run `make ci` before pushing.
 
 A new command or flag also goes into the man page, `node-tracker.1`;
 `make test` fails until it does. Check the rendering with
@@ -116,12 +119,11 @@ Release builds use the official Go toolchain pinned in `.go-version`.
 `make release` stops when a newer Go patch release is out;
 `RELEASE_GO=go1.x.y` overrides the toolchain and skips that check (if
 go.dev is down: `RELEASE_GO=go$(<.go-version) make release`). CI uses
-the same toolchain. Its daily run on `main` fails when `govulncheck`
-finds an advisory or a newer Go patch release is out
-(`scripts/go-version-check.sh`): bump `.go-version` in a PR. GitHub
-mails the failure to whoever last changed the schedule, if Actions
-notifications are on, and turns the schedule off after 60 days without
-repository activity; re-enable it under Actions.
+the same toolchain. Dependency updates: Dependabot PRs and the `deps`
+workflow (every 6 hours: govulncheck, a newer Go patch release, a build
+with the Go of Ubuntu 26.04 and Fedora 44/45; Telegram alerts) follow
+[al-maisan/ci](https://github.com/al-maisan/ci#process). When a newer Go
+patch release is out, bump `.go-version` in a PR.
 
 Release builds also use the commit time as build time, so the archives
 are reproducible:
