@@ -90,9 +90,12 @@ At: 2026-12-26 14:34:36 UTC
 - **Alerts on change, not on every check:** debounced, with a separate
   recovery threshold, so no flapping. Unreachable nodes and failing
   references are alerted too.
-- **Keeps alerts that could not be sent:** an alert Telegram did not take
-  waits in the state file and is sent at a later check. It keeps up to 100
-  per notifier; past that, the oldest is dropped and an error is logged.
+- **Keeps alerts that failed to send:** an alert that could not be sent
+  (Telegram down, no network) waits in the state file and is tried again
+  at a later check. It keeps up to 100 per notifier; past that, the oldest
+  is dropped and an error is logged. An alert that Telegram rejects for
+  good is not sent again: it is dropped, with an error in the log, once a
+  later alert gets through ([design](docs/design.md)).
 - **Watches what your wallet sees:** besides bitcoind's RPC, it can ask
   the Electrum server (electrs, Fulcrum) a wallet like Sparrow uses, over
   the same Tor path ([`kind: electrum`](docs/configuration.md#kind-electrum)).
@@ -268,8 +271,10 @@ reference can never hide a lagging node; the lag is the tip minus the
 node's height. A state change (`OK`, `LAGGING`, `NODE_DOWN`,
 `NO_REFERENCE`) must hold for a few checks before it is alerted;
 `alert.repeat` can repeat the alert while a problem lasts. An alert that
-Telegram did not take stays in the state file and is tried again at the
-next check.
+failed to send (Telegram down, no network) stays in the state file and is
+tried again at the next check; one that Telegram rejects for good is
+dropped once a later alert gets through, see
+[docs/design.md](docs/design.md).
 
 ```mermaid
 flowchart LR
