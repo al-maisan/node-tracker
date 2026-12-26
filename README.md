@@ -90,7 +90,9 @@ At: 2026-12-26 14:34:36 UTC
 - **Alerts on change, not on every check:** debounced, with a separate
   recovery threshold, so no flapping. Unreachable nodes and failing
   references are alerted too.
-- **Never loses an alert:** alerts wait in the state file until delivered.
+- **Keeps alerts that could not be sent:** an alert Telegram did not take
+  waits in the state file and is sent at a later check. It keeps up to 100
+  per notifier; past that, the oldest is dropped and an error is logged.
 - **Watches what your wallet sees:** besides bitcoind's RPC, it can ask
   the Electrum server (electrs, Fulcrum) a wallet like Sparrow uses, over
   the same Tor path ([`kind: electrum`](docs/configuration.md#kind-electrum)).

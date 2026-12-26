@@ -199,16 +199,20 @@ that they send identical alerts.
   tick. If cron runs overlap, or a daemon and a cron job share one state
   file, the second process logs it and exits with code 3. It never corrupts
   state and never sends a duplicate alert.
-- **Outbox = no lost alerts.** A state change is first written to the
-  outbox, then sent. Each event remembers which notifiers still have to
-  get it.
+- **Outbox: undelivered alerts are kept.** A state change is first added
+  to the outbox in memory, then sent; the state file is written after the
+  sends (step 5), so it holds only the events not yet delivered. Each
+  event remembers which notifiers still have to get it.
   - A send that fails (Telegram down, network issue) stays in the outbox
-    and is retried on the next tick. The state change itself is never
-    lost.
+    and is retried on the next tick.
   - Delivery is **at-least-once**: a crash between "sent" and "saved" can
-    cause one duplicate, never a missed alert.
-  - The outbox is capped (default 100 events per notifier). When full, the
-    oldest event is dropped and an error is logged.
+    cause one duplicate. A crash before the save loses the new state
+    together with its event, so the next start sees the change again.
+  - The outbox is capped at 100 events per notifier
+    (`app.OutboxLimit`). When full, the oldest event is dropped and an
+    error is logged. An alert is also dropped when the notifier
+    rejects it (below), and an undelivered reminder is replaced by a
+    newer one.
   - Messages carry the event time, so a late delivery is clearly late.
   - **A rejected message can't block the queue.** A permanent error is
     either about the channel (bad token: every message fails) or about
