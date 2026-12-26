@@ -6,7 +6,7 @@ LDFLAGS    := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.
 TAG        ?= $(shell git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null)
 RPM_DIR    := $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/node-tracker/rpmbuild
 
-.PHONY: build dist image push-image brew test-image doc-version release ppa gen-spec srpm copr publish test test-ppa test-copr integration lint vuln clean
+.PHONY: build dist image push-image brew test-image doc-version release ppa gen-spec srpm copr publish test test-ppa test-copr integration lint vuln clean ci
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o bin/node-tracker ./cmd/node-tracker
@@ -96,6 +96,14 @@ lint:
 
 vuln:
 	go tool govulncheck ./...
+
+# What CI runs (al-maisan/ci go-ci.yml; govulncheck runs in the deps
+# workflow): no network, no signing. Needs shellcheck, dpkg-deb and ruby.
+ci: lint test test-ppa test-copr
+	$(MAKE) build && ./bin/node-tracker version
+	$(MAKE) dist VERSION=v0.0.0
+	cd dist && sha256sum -c SHA256SUMS && tar -xzf node-tracker_0.0.0_linux_amd64.tar.gz && ./node-tracker_0.0.0_linux_amd64/node-tracker version
+	scripts/brew-formula.sh v0.0.0 && ruby -c dist/node-tracker.rb
 
 clean:
 	rm -rf bin dist

@@ -529,8 +529,10 @@ because a person reads them.
 - **Integration (build tag `integration`, `make integration`):** starts a
   throwaway `bitcoind -regtest`, mines blocks and checks the reported
   heights.
-- **CI (GitHub Actions):** `gofmt`, `go vet`, `staticcheck`, `shellcheck`,
-  `go test -race`, `govulncheck`.
+- **CI (GitHub Actions, through al-maisan/ci):** `gofmt`, `go vet`,
+  `staticcheck`, `shellcheck`, `go test -race`, `go mod verify`/`tidy`,
+  actionlint, zizmor; `govulncheck`, Go patch releases and builds with the
+  Go of Ubuntu 26.04 and Fedora 44/45 every 6 hours and on pull requests.
 
 ## 10. Out of scope for v1 (possible later)
 
