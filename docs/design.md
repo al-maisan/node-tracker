@@ -205,9 +205,13 @@ that they send identical alerts.
   event remembers which notifiers still have to get it.
   - A send that fails (Telegram down, network issue) stays in the outbox
     and is retried on the next tick.
-  - Delivery is **at-least-once**: a crash between "sent" and "saved" can
-    cause one duplicate. A crash before the save loses the new state
-    together with its event, so the next start sees the change again.
+  - Delivery is **at-least-once** for an event that reached a save: a
+    crash between "sent" and "saved" can cause one duplicate. A crash
+    before the save loses the new state together with its event, so the
+    next start alerts again if the state still holds; if it ended in
+    between, that alert is lost. In `run`, a failed save is only logged
+    and the daemon goes on with the state in memory; a crash after that
+    loses everything since the last good save, queued alerts included.
   - The outbox is capped at 100 events per notifier
     (`app.OutboxLimit`). When full, the oldest event is dropped and an
     error is logged. An alert is also dropped when the notifier

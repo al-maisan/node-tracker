@@ -240,7 +240,7 @@ one per state file: a second one finds it locked and exits with code 3.
 | Way | How |
 |---|---|
 | systemd service, as you | `node-tracker install-service -user` (what `setup` offers) |
-| systemd service, system-wide | `sudo node-tracker install-service -system`: its own `node-tracker` user, config in `/etc/node-tracker`. The binary must be owned by root and outside `/home`, e.g. from a package or in `/usr/local/bin` |
+| systemd service, system-wide | `sudo node-tracker install-service -system`: its own `node-tracker` user, config in `/etc/node-tracker`. The binary and every directory above it must be owned by root and not group- or world-writable, and it must not be under `/home`, `/root` or `/run/user`: e.g. from a package or in `/usr/local/bin` |
 | systemd timer instead of a daemon | add `-timer`: one check every 30 seconds |
 | cron | see below, and [deploy/cron](deploy/cron/crontab.example) |
 | Homebrew (launchd on macOS) | `brew services start node-tracker` |
