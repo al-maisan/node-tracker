@@ -596,9 +596,16 @@ host.
 
 ## Alert delivery
 
-- An alert is first written to the outbox, then sent. Delivery is
-  **at-least-once**: a crash between "sent" and "saved" can cause one
-  duplicate alert, never a lost one.
+- An alert is first added to the outbox in memory, then sent; the state
+  file is written after the sends and keeps the alerts not yet delivered.
+  Delivery is **at-least-once** for an alert that reached a save: a crash
+  between "sent" and "saved" can cause one duplicate alert. A crash
+  before the save loses the new state together with its alert, so the
+  next start alerts again if the state still holds; if it ended in
+  between, that alert is lost. In `run`, a failed save is only logged
+  (`saving state failed`) and the daemon goes on with the state in
+  memory; a crash after that loses everything since the last good save,
+  queued alerts included.
 - Each send is retried with exponential backoff and jitter, and Telegram's
   `retry_after` is honoured. Errors that retrying can't fix, such as a bad
   token or chat id, are not retried within the tick.
