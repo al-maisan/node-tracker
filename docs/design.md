@@ -329,7 +329,8 @@ are set are used as they are.
 
 - **Secrets** (RPC password, bot token) come only from a file (`*_file`) or
   an environment variable (`*_env`), never inline in the YAML. The config
-  file can then be shared or committed safely. A secret file that others can
+  file then holds no passwords or tokens; it still shows the node's URL,
+  the RPC username and the chat id. A secret file that others can
   access triggers a warning.
 - **Secrets never reach logs or alerts:**
   - Resolved secrets have a `Secret` type that prints as `REDACTED`.

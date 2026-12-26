@@ -11,8 +11,8 @@ The file is read from:
    macOS included.
 
 If there is no file, node-tracker says where it looked and how to create
-one. The file is checked strictly. An unknown key, such as a typo, is an
-error that names the closest known key. A second YAML document (after a
+one. The file is checked strictly. An unknown key is an error, with a
+hint when it looks like a typo of a known key. A second YAML document (after a
 `---` line) is an error too. Every problem is reported in one go:
 
 ```text
@@ -133,8 +133,9 @@ of mempool.space and blockstream.info and of URLs with `/testnet`,
     group.
   - `<name>_env`: the name of an environment variable.
 
-  This way the config file can be shared, committed or pasted in a bug
-  report.
+  This way the config file holds no passwords or tokens. It still shows
+  the node's URL (maybe a private `.onion` address), the RPC username and
+  the chat id: remove those before you paste it in a bug report.
 
 ## Top level
 

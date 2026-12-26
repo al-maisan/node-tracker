@@ -30,10 +30,11 @@ the alerts look like this:
 ![Telegram: the node-tracker test message, then "orendil is lagging" with node height 974,079, network height 974,085 and a lag of 6 blocks](docs/demo/telegram-alert.png)
 
 <details>
-<summary>The same session as text, up to the recovery</summary>
+<summary>The same session as text, including the recovery</summary>
 
 Real output, from the same local fakes: nothing here talked to a real node,
-to mempool.space or to Telegram. The node is stuck 6 blocks behind.
+to mempool.space or to Telegram. The node is stuck 6 blocks behind. The
+first part is what [docs/demo/record.sh](docs/demo/record.sh) records.
 
 ```console
 $ node-tracker check                 # changes nothing; exit code 4: a target is behind
@@ -51,7 +52,8 @@ time=2026-12-26T14:34:35.503Z level=INFO msg="state changed" target=orendil from
 time=2026-12-26T14:34:35.503Z level=INFO msg="alert delivered" notifier=telegram target=orendil to=LAGGING
 ```
 
-Then the node catches up:
+Then the node catches up. The recording stops before this; here the fake
+was stopped and started again with `-node 974085`:
 
 ```console
 $ node-tracker once                  # in sync, but only once so far
@@ -142,8 +144,8 @@ By hand or from a script: [docs/manual-setup.md](docs/manual-setup.md).
 ## Configuration
 
 `node-tracker setup` writes the config for you. It is one YAML file,
-`~/.config/node-tracker/config.yaml` unless `-config` or `XDG_CONFIG_HOME`
-says otherwise. For a bitcoind on the same machine, this is enough:
+`~/.config/node-tracker/config.yaml` (`$XDG_CONFIG_HOME/node-tracker/config.yaml`
+if that variable is set) unless `-config` names another. For a bitcoind on the same machine, this is enough:
 
 ```yaml
 targets:
@@ -171,8 +173,14 @@ What you leave out gets a default:
 Secrets (the bot token, an RPC password) are never written in the config:
 each comes from a file (`bot_token_file`, `password_file`, bitcoind's
 `cookie_file`) or an environment variable (`bot_token_env`,
-`password_env`). An unknown key is an error that names the closest known
-key; run `node-tracker check` after each change.
+`password_env`). An unknown key is an error, with a hint when it looks
+like a typo of a known key.
+
+Run `node-tracker check` after each change. The daemon (`run`) reads the
+config only when it starts, so restart it afterwards:
+`systemctl --user restart node-tracker`, `sudo systemctl restart
+node-tracker` for the system service, or `brew services restart
+node-tracker`. `once` (timer, cron) reads it on every run.
 
 Every key (the tracker's `name`, `state_file`, `reference_outlier`,
 `alert.down_for`, proxies, Tor, rpcauth users, Electrum servers) is in the
@@ -198,8 +206,8 @@ after the command:
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `-config <file>` | `~/.config/node-tracker/config.yaml` | the config file |
-| `-state <file>` | `state_file` of the config, else `~/.local/state/node-tracker/state.json` | the state file (`run` and `once` only) |
+| `-config <file>` | `$XDG_CONFIG_HOME/node-tracker/config.yaml`, else `~/.config/node-tracker/config.yaml` | the config file |
+| `-state <file>` | `state_file` of the config, else `$XDG_STATE_HOME/node-tracker/state.json`, else `~/.local/state/node-tracker/state.json` | the state file (`run` and `once` only) |
 | `-log-format <format>` | `text` | `text` or `json`; logs go to standard error |
 | `-log-level <level>` | `info` | `debug`, `info`, `warn` or `error` |
 
@@ -230,17 +238,21 @@ one per state file: a second one finds it locked and exits with code 3.
 | Way | How |
 |---|---|
 | systemd service, as you | `node-tracker install-service -user` (what `setup` offers) |
-| systemd service, system-wide | `sudo node-tracker install-service -system`: its own `node-tracker` user, config in `/etc/node-tracker` |
+| systemd service, system-wide | `sudo node-tracker install-service -system`: its own `node-tracker` user, config in `/etc/node-tracker`. The binary must be owned by root and outside `/home`, e.g. from a package or in `/usr/local/bin` |
 | systemd timer instead of a daemon | add `-timer`: one check every 30 seconds |
 | cron | see below, and [deploy/cron](deploy/cron/crontab.example) |
 | Homebrew (launchd on macOS) | `brew services start node-tracker` |
 | Container | the Compose files in [deploy/compose](deploy/compose) |
 | In the foreground | `node-tracker run` |
 
-One check every minute from cron:
+The units that `install-service` writes run the binary by its full path.
+cron needs the full path too: its `PATH` is short, and a bare
+`node-tracker` would not be found there, without anyone noticing. Use the
+output of `command -v node-tracker`. One check every minute, for a binary
+in `~/.local/bin`:
 
-```sh
-* * * * *  node-tracker once 2>&1 | logger -t node-tracker
+```cron
+* * * * *  $HOME/.local/bin/node-tracker once 2>&1 | logger -t node-tracker
 ```
 
 Which one to pick, logs, upgrades, Tor and status reports:
@@ -253,17 +265,17 @@ Each check reads the node and the references in parallel. The tip is the
 reference can never hide a lagging node; the lag is the tip minus the
 node's height. A state change (`OK`, `LAGGING`, `NODE_DOWN`,
 `NO_REFERENCE`) must hold for a few checks before it is alerted;
-`alert.repeat` can repeat the alert while a problem lasts. An alert is
-saved in the state file first and removed once Telegram took it; if
-Telegram is down, it is tried again at the next check.
+`alert.repeat` can repeat the alert while a problem lasts. An alert that
+Telegram did not take stays in the state file and is tried again at the
+next check.
 
 ```mermaid
 flowchart LR
     N["Your node<br>(bitcoind RPC or Electrum)"] --> L
     R["References<br>(Esplora APIs, other nodes)"] --> L
     L["lag = highest tip seen<br>minus node height"] --> D["State must hold<br>for a few checks"]
-    D -->|state changed| S[("State file:<br>states and unsent alerts")]
-    S --> T["Telegram"]
+    D -->|state changed| T["Telegram"]
+    T -.->|not delivered| S[("State file:<br>kept for the next check")]
 ```
 
 Details: [docs/design.md](docs/design.md).
@@ -271,14 +283,19 @@ Details: [docs/design.md](docs/design.md).
 ## Security
 
 - **No secrets in the config file.** The bot token and RPC password come
-  from files or environment variables, so the config can be shared. A
-  secret file that others can read gets a warning.
+  from files or environment variables, so the config holds no passwords
+  or tokens. It still shows the node's URL (maybe a private `.onion`
+  address), the RPC username and the chat id: remove those before you
+  post it. A secret file that others can read gets a warning.
 - **Read-only.** From bitcoind it calls only the `getblockchaininfo` RPC;
   an RPC user limited to it with `rpcwhitelist` is enough. From an
   Electrum server it asks only for the server version and the tip header.
-- **No plain http by accident.** `http://` works only for loopback hosts
-  and for `.onion` hosts through a local Tor; anything else needs
-  `allow_insecure: true` on that endpoint.
+- **No unencrypted connection by accident.** For a node or a reference,
+  plain `http://` (and an Electrum server's `tcp://`, which is always
+  plain) works only for loopback hosts and for `.onion` hosts through a
+  loopback proxy, such as a local Tor; anything else needs
+  `allow_insecure: true` on that endpoint. A Telegram `api_url` may be
+  plain http only on a loopback host; there is no switch for that.
 - **Secrets stay out of logs and error messages:** the `user:pass@` part
   of a URL is shown as `REDACTED@`.
 - **The system service is locked down:** its own `node-tracker` user and
