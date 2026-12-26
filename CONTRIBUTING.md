@@ -121,7 +121,7 @@ Release builds use the official Go toolchain pinned in `.go-version`.
 go.dev is down: `RELEASE_GO=go$(<.go-version) make release`). CI uses
 the same toolchain. Dependency updates: Dependabot PRs and the `deps`
 workflow (every 6 hours: govulncheck, a newer Go patch release, a build
-with the Go of Ubuntu 26.04 and Fedora 44/45; Telegram alerts) follow
+with the Go of Ubuntu 26.04 and Fedora 44/45; failures in the daily Telegram digest) follow
 [al-maisan/ci](https://github.com/al-maisan/ci#process). When a newer Go
 patch release is out, bump `.go-version` in a PR.
 
