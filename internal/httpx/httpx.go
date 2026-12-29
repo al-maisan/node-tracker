@@ -11,9 +11,15 @@ import (
 	"strings"
 )
 
+// UserAgent is sent with every request that sets none. Some services
+// (mempool.space) answer Go's default with 429 Too Many Requests. It has no
+// version, so third parties don't learn it.
+const UserAgent = "node-tracker"
+
 // NewClient returns a client that honours HTTP(S)_PROXY / NO_PROXY
-// (including socks5:// for Tor) and never follows redirects, so a reference
-// can't bounce requests elsewhere. Timeouts come from the request context.
+// (including socks5:// for Tor), sends UserAgent and never follows
+// redirects, so a reference can't bounce requests elsewhere. Timeouts come
+// from the request context.
 func NewClient() *http.Client { return newClient(http.ProxyFromEnvironment) }
 
 // NewProxyClient is NewClient, but sends every request through proxy
@@ -24,15 +30,27 @@ func newClient(proxy func(*http.Request) (*url.URL, error)) *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = proxy
 	return &http.Client{
-		Transport: t,
+		Transport: userAgent{t},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
 }
 
+type userAgent struct{ http.RoundTripper }
+
+func (u userAgent) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Header.Get("User-Agent") == "" {
+		r = r.Clone(r.Context()) // a RoundTripper must not change the request
+		r.Header.Set("User-Agent", UserAgent)
+	}
+	return u.RoundTripper.RoundTrip(r)
+}
+
 // Do sends req and returns the status and at most limit bytes of body.
-// A larger body is an error. Errors never contain the request URL's path,
+// A larger body is an error if the status is 2xx; otherwise (an error page,
+// e.g. 429) the status is returned with no body, so callers report the
+// status. Errors never contain the request URL's path,
 // query or credentials (a Telegram bot token lives in the path).
 func Do(c *http.Client, req *http.Request, limit int64) (status int, body []byte, err error) {
 	resp, err := c.Do(req)
@@ -45,6 +63,9 @@ func Do(c *http.Client, req *http.Request, limit int64) (status int, body []byte
 		return resp.StatusCode, nil, fmt.Errorf("read body: %w", Redact(err))
 	}
 	if int64(len(body)) > limit {
+		if resp.StatusCode/100 != 2 {
+			return resp.StatusCode, nil, nil
+		}
 		return resp.StatusCode, nil, fmt.Errorf("response body larger than %d bytes", limit)
 	}
 	return resp.StatusCode, body, nil
