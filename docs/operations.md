@@ -159,7 +159,9 @@ sudo systemctl enable --now node-tracker
   `SupplementaryGroups=`). An upgrade overwrites the files in
   `/usr/lib/systemd`, but not your drop-ins.
 - An upgrade restarts the system units that are running, not user units:
-  run `systemctl --user restart node-tracker` (or the timer) for those.
+  run `systemctl --user daemon-reload && systemctl --user restart
+  node-tracker` (or the timer) for those. Without the `daemon-reload`, the
+  restart uses the old unit file when the upgrade changed it.
 - The user units are installed too: `node-tracker setup` without `sudo`
   enables them (see [System or user service](#system-or-user-service)); by
   hand, copy the example config to `~/.config/node-tracker/config.yaml`,
@@ -628,8 +630,8 @@ host.
 ## Upgrades
 
 Replace the binary and restart the service. A package upgrade restarts
-the running system units itself, not user units (`systemctl --user restart
-node-tracker`). The
+the running system units itself, not user units (`systemctl --user
+daemon-reload && systemctl --user restart node-tracker`). The
 state file format is versioned. If a future version changes it, the release
 notes will say how to migrate; an unknown version is refused, never
 overwritten.
