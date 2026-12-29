@@ -21,6 +21,7 @@ func TestHeight(t *testing.T) {
 		{"ok", 200, "945013", 945013, ""},
 		{"ok with newline", 200, "945013\n", 945013, ""},
 		{"server error", 502, "bad gateway", 0, "HTTP 502"},
+		{"rate limited, HTML page", 429, "<html><head><title>429 Too Many Requests</title></head>" + strings.Repeat(" ", 200) + "</html>", 0, "HTTP 429"},
 		{"not a number", 200, "abc", 0, "parse"},
 		{"negative", 200, "-5", 0, "implausible"},
 		{"absurd", 200, "123456789012", 0, "implausible"},

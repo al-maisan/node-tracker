@@ -18,6 +18,11 @@ func TestDo(t *testing.T) {
 			w.Write([]byte("hello"))
 		case "/big":
 			w.Write([]byte(strings.Repeat("x", 1000)))
+		case "/big429":
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte(strings.Repeat("x", 1000)))
+		case "/ua":
+			w.Write([]byte(r.UserAgent()))
 		case "/redirect":
 			http.Redirect(w, r, "/small", http.StatusFound)
 		case "/slow":
@@ -36,6 +41,17 @@ func TestDo(t *testing.T) {
 	}
 	if _, _, err := get(context.Background(), "/big"); err == nil {
 		t.Error("big: want size error")
+	}
+	if st, b, err := get(context.Background(), "/big429"); err != nil || st != http.StatusTooManyRequests || b != nil {
+		t.Errorf("big error page: want the status, no body, no error: %d %q %v", st, b, err)
+	}
+	if _, b, err := get(context.Background(), "/ua"); err != nil || string(b) != UserAgent {
+		t.Errorf("user agent = %q %v, want %q", b, err, UserAgent)
+	}
+	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/ua", nil)
+	req.Header.Set("User-Agent", "own")
+	if _, b, err := Do(c, req, 100); err != nil || string(b) != "own" || req.Header.Get("User-Agent") != "own" {
+		t.Errorf("own user agent: %q %v", b, err)
 	}
 	if st, _, err := get(context.Background(), "/redirect"); err != nil || st != http.StatusFound {
 		t.Errorf("redirect must not be followed: %d %v", st, err)

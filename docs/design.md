@@ -357,6 +357,10 @@ are set are used as they are.
     may run as root, opens `bitcoin.conf` and cookies the same way.
   - Heights must parse and lie in `[0, 1e9]`.
   - Redirects are never followed.
+  - Requests send `User-Agent: node-tracker`, without the version, so
+    third parties don't learn it (mempool.space rate-limits Go's default
+    agent). An oversized error page reports its status (`HTTP 429`), not
+    its size.
   - Telegram messages are HTML-escaped, so node data can't inject markup.
 - **Transport:**
   - URLs may not contain credentials.

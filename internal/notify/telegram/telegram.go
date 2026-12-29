@@ -87,7 +87,10 @@ func (b *Bot) Send(ctx context.Context, m notify.Message) error {
 	err = fmt.Errorf("HTTP %d: %s", status, r.Description)
 	switch status {
 	case http.StatusTooManyRequests:
-		return &notify.RetryAfter{After: max(time.Duration(r.Parameters.RetryAfter)*time.Second, time.Second), Err: err}
+		if r.Parameters.RetryAfter <= 0 { // not Telegram's answer (a proxy's page): back off as usual
+			return err
+		}
+		return &notify.RetryAfter{After: time.Duration(r.Parameters.RetryAfter) * time.Second, Err: err}
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
 		// 400 bad chat id or content, 401 bad token, 403 bot blocked:
 		// retrying won't help.
