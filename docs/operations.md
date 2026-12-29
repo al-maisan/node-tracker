@@ -612,9 +612,11 @@ host.
 - Undelivered alerts are retried on every tick, in order. Each alert shows
   the time of the state change and when the previous state began
   (`Was: lagging since … (40m)`; reminders: the time of the reminder, plus
-  when the state began), so late alerts are recognisable, and a recovery
-  says how long the trouble lasted even when it arrives together with the
-  alert about it.
+  when the state began), so late alerts are recognisable, and each alert
+  says how long the previous state lasted even when it arrives together
+  with the alert about it. Bad states that follow each other count apart:
+  after `NODE_DOWN` then `LAGGING`, the recovery shows only how long it
+  was `LAGGING`.
 - A message the notifier rejects outright is dropped, with an error log,
   once a later message to the same notifier gets through, so rejected
   messages don't hold up the ones behind them. If every message fails
