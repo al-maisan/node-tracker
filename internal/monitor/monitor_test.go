@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -538,5 +539,30 @@ func TestRemindersDoNotPileUp(t *testing.T) {
 	want := []string{"🔴 btc is lagging", "🔴 btc is still lagging"}
 	if !reflect.DeepEqual(rec.got[:2], want) || len(rec.got) > 3 {
 		t.Fatalf("alerts = %v, want %v then at most one more reminder", rec.got, want)
+	}
+}
+
+// TestChangeCarriesStartOfPreviousState: while delivery fails, the queued
+// recovery still says when the lag began, so it reads on its own when both
+// alerts arrive together.
+func TestChangeCarriesStartOfPreviousState(t *testing.T) {
+	var tick int
+	m := newMonitor(&tick, &recorder{fail: 1 << 30})
+	d := &state.Data{Targets: map[string]health.Target{}}
+	for tick = range len(nodeSteps) {
+		m.Tick(context.Background(), d, time.Second)
+	}
+	at := func(s int) time.Time { return time.Date(2026, 11, 1, 0, 0, s, 0, time.UTC) }
+	want := []time.Time{{}, at(2), at(5)} // the first state has no previous one
+	if len(d.Outbox) != len(want) {
+		t.Fatalf("outbox = %+v, want %d events", d.Outbox, len(want))
+	}
+	for i, p := range d.Outbox {
+		if !p.Event.Since.Equal(want[i]) {
+			t.Errorf("event %d (%s -> %s): Since = %v, want %v", i, p.Event.From, p.Event.To, p.Event.Since, want[i])
+		}
+	}
+	if body := notify.Render(d.Outbox[1].Event).Body; !strings.Contains(body, "Was: lagging since 2026-11-01 00:00:02 UTC (0m)\nAt: 2026-11-01 00:00:05 UTC") {
+		t.Errorf("recovery body = %q", body)
 	}
 }

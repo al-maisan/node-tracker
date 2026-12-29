@@ -123,7 +123,8 @@ Rules:
 - `NO_REFERENCE` exists so the tracker never goes blind silently.
 - Error text from sources is capped (300 characters) before it reaches the
   state file, logs or alerts. It can come from untrusted nodes.
-- Alerts name states in plain words (`Was: node unreachable`) and put a
+- Alerts name states in plain words, with when the previous state began
+  (`Was: node unreachable since … (40m)`), and put a
   plain cause of common errors before the raw one
   (`Error: nothing answers at 127.0.0.1:8332`, then `Details: …`).
 

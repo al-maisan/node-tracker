@@ -77,7 +77,7 @@ The recovery message in Telegram:
 Node height: 974,085
 Network height: 974,085 (bitcoind:127.0.0.1:8332)
 Lag: 0 blocks
-Was: lagging
+Was: lagging since 2026-12-26 14:34:35 UTC (0m)
 At: 2026-12-26 14:34:36 UTC
 ```
 
