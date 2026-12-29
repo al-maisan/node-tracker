@@ -84,6 +84,8 @@ func TestRender(t *testing.T) {
 			"🟡 orendil: no reference reachable", []string{"Error: no independent reference answered: ", "Details: esplora:mempool.space: HTTP 503\n", "Was: node unreachable\n"}, "NODE_DOWN"},
 		{Event{Target: "orendil", To: health.OK, From: health.Lagging, At: at},
 			"🟢 orendil is in sync", []string{"Was: lagging\n"}, "LAGGING"},
+		{Event{Target: "orendil", To: health.OK, From: health.Lagging, At: at, Since: at.Add(-40 * time.Minute)},
+			"🟢 orendil is in sync", []string{"Was: lagging since 2026-11-01 07:50:00 UTC (40m)\nAt: 2026-11-01 08:30:00 UTC"}, "Since:"},
 		{Event{Target: "orendil", To: health.Lagging, From: health.NoReference, At: at},
 			"🔴 orendil is lagging", []string{"Was: no independent reference answered\n"}, "NO_REFERENCE"},
 		{Event{Target: "anardil", From: health.Lagging, To: health.Lagging, Lag: 46713, Node: 933000, Tip: 979713, At: at, Since: at.Add(-26*time.Hour - 5*time.Minute)},

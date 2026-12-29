@@ -610,8 +610,11 @@ host.
   `retry_after` is honoured. Errors that retrying can't fix, such as a bad
   token or chat id, are not retried within the tick.
 - Undelivered alerts are retried on every tick, in order. Each alert shows
-  the time of the state change (reminders: of the reminder, plus when the
-  state began), so late alerts are recognisable.
+  the time of the state change and when the previous state began
+  (`Was: lagging since … (40m)`; reminders: the time of the reminder, plus
+  when the state began), so late alerts are recognisable, and a recovery
+  says how long the trouble lasted even when it arrives together with the
+  alert about it.
 - A message the notifier rejects outright is dropped, with an error log,
   once a later message to the same notifier gets through, so rejected
   messages don't hold up the ones behind them. If every message fails

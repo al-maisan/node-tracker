@@ -25,7 +25,7 @@ type Event struct {
 	TipFrom string       `json:"tip_from,omitempty"`
 	Err     string       `json:"err,omitempty"` // already free of secrets
 	At      time.Time    `json:"at"`
-	Since   time.Time    `json:"since,omitzero"` // reminders: when the state began
+	Since   time.Time    `json:"since,omitzero"` // when From began; zero: unknown
 }
 
 // Message is what a notifier delivers: a one-line subject and a plain-text

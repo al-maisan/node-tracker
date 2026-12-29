@@ -61,6 +61,9 @@ func Render(e Event) Message {
 			fmt.Fprintf(&b, "Since: %s (%s)\n", stamp(e.Since), span(e.At.Sub(e.Since)))
 		}
 	} else if w, ok := was[e.From]; ok {
+		if !e.Since.IsZero() {
+			w += fmt.Sprintf(" since %s (%s)", stamp(e.Since), span(e.At.Sub(e.Since)))
+		}
 		fmt.Fprintf(&b, "Was: %s\n", w)
 	}
 	fmt.Fprintf(&b, "At: %s", stamp(e.At))
