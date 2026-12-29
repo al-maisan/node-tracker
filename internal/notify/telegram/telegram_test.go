@@ -29,6 +29,7 @@ func TestNotify(t *testing.T) {
 	}{
 		{"ok", 200, `{"ok":true}`, false, false, 0},
 		{"rate limited", 429, `{"ok":false,"description":"Too Many Requests","parameters":{"retry_after":7}}`, true, false, 7 * time.Second},
+		{"rate limited by a proxy", 429, `<html>429 Too Many Requests</html>`, true, false, 0},
 		{"server error", 502, `bad gateway`, true, false, 0},
 		{"bad token", 401, `{"ok":false,"description":"Unauthorized"}`, true, true, 0},
 		{"ok false on 200", 200, `{"ok":false}`, true, false, 0},
