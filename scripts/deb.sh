@@ -62,7 +62,7 @@ install -d "$root/DEBIAN"
 install -pm 0755 scripts/deb/postinst scripts/deb/prerm scripts/deb/postrm "$root/DEBIAN/"
 (cd "$root" && find . -path ./DEBIAN -prune -o -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 md5sum) >"$root/DEBIAN/md5sums"
 # As dpkg-gencontrol counts it: KiB per file, rounded up, plus 1 per directory.
-size=$(find "$root" -path "$root/DEBIAN" -prune -o -mindepth 1 \( -type d -printf '1\n' -o -printf '%s\n' \) |
+size=$(find "$root" -mindepth 1 -path "$root/DEBIAN" -prune -o \( -type d -printf '1\n' -o -printf '%s\n' \) |
 	awk '{ n += $1 == 1 ? 1 : int(($1 + 1023) / 1024) } END { print n }')
 {
 	echo "Package: node-tracker"
