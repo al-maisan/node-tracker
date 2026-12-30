@@ -1,0 +1,19 @@
+[package]
+name = "second"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Independent verifier of Ethereum payment claims, trusting only a beacon checkpoint root"
+publish = false
+
+[dependencies]
+blst = "0.3"
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+sha3 = "0.10"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+[profile.release]
+overflow-checks = true
