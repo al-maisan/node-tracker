@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math/big"
 	"math/rand/v2"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/al-maisan/node-tracker/guard/internal/eth"
@@ -271,7 +273,7 @@ var textEdits = []replyEdit{
 		d.m.rcs[i].Logs[j].Data = old
 		k := []string{"logs", "Logs", "log\u017f"}[r.IntN(3)]
 		d.post = func(b, rc []byte) ([]byte, []byte) {
-			return b, bytes.ReplaceAll(rc, []byte(`"logs":`), []byte(`"`+k+`":`+string(forged)+`,"logs":`))
+			return b, bytes.ReplaceAll(rc, []byte(`"logs":`), slices.Concat([]byte(strconv.Quote(k)+":"), forged, []byte(`,"logs":`)))
 		}
 	})},
 	{"json_judge_fields", onLog(func(r *rand.Rand, d *draft, i, j int) { // fields that the guard derives itself

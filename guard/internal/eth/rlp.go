@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/big"
 	"math/bits"
+	"slices"
 
 	"golang.org/x/crypto/sha3"
 )
@@ -57,7 +58,8 @@ func rlpBig(out []byte, v *big.Int) []byte { return rlpBytes(out, v.Bytes()) }
 
 // rlpList wraps already encoded items in a list header.
 func rlpList(payload []byte) []byte {
-	return append(lenPrefix(make([]byte, 0, len(payload)+9), 0xc0, 0xf7, len(payload)), payload...)
+	var head [9]byte
+	return slices.Concat(lenPrefix(head[:0], 0xc0, 0xf7, len(payload)), payload)
 }
 
 var errRLP = errors.New("malformed RLP")
