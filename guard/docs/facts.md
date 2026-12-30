@@ -53,6 +53,7 @@ Sources:
 - **Would stop:** a signer that must have a valid source-chain proof. Poisoned nodes cannot make a valid proof of an event that did not happen, unless they also break the signatures or the L2's own proof system. Flooding only causes NOT YET or CANNOT TELL.
 - **An Ethereum-only guard could not call this claim FALSE.** The source was Unichain, so the right answer is CANNOT TELL, which means do not pay. FALSE needs a proof of Unichain state (nonce 307 at a proven block); see section 6.
 - **Would not stop:** the malware, the cloud breach, a payer that ignores the guard, or an attacker who controls the guard's host, code or checkpoint.
+- **Simulated:** `TestRsETHTheft` in `internal/l2` replays the lie (not the break-in) with a real Unichain block whose receipt is changed to report the burn. Poisoned nodes alone get CANNOT TELL; with one honest node the answer is FALSE.
 - **Trap:** the release on Ethereum is a real, final, successful transfer. A guard asked "did this address receive 116,500 rsETH on Ethereum?" must say PROVEN. PROVEN means "this event is in a finalized block". It does not mean the tokens are backed or not stolen. Aave accepted these tokens as collateral.
 
 ## 2. THORChain double refund, 31 October 2026
