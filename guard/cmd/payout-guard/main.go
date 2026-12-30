@@ -29,6 +29,8 @@ const usage = `payout-guard checks payment claims against Ethereum's own signatu
   payout-guard status -exec URL,.. -beacon URL,.. -checkpoint 0xROOT
   payout-guard watch  -exec URL,.. -beacon URL,.. -checkpoint 0xROOT [-every 12s]
 
+Instead of -checkpoint, -checkpoint-from URL,URL,.. asks two or more independent
+services, which must agree.
 Add -l2 CHAIN_ID=URL,.. (10, 130, 8453, 42161) for layer-2 networks.
 
 It only reports. Do not let it release real money before an outside audit.
@@ -53,6 +55,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	exec := fs.String("exec", "", "execution JSON-RPC URLs, comma separated")
 	beacons := fs.String("beacon", "", "beacon API URLs, comma separated")
 	checkpoint := fs.String("checkpoint", "", "trusted finalized beacon block root")
+	from := fs.String("checkpoint-from", "", "instead of -checkpoint: URLs of two or more independent checkpoint services that must agree")
 	network := fs.String("network", "", "network description file (default: mainnet)")
 	claims := fs.String("claims", "-", "claims, one JSON object a line (- is stdin)")
 	workers := fs.Int("workers", 8, "claims checked at the same time")
@@ -80,7 +83,19 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			return err
 		}
 	}
-	if err := cfg.Checkpoint.UnmarshalText([]byte(*checkpoint)); err != nil {
+	if (*checkpoint == "") == (*from == "") {
+		return errors.New("want either -checkpoint or -checkpoint-from")
+	}
+	if *from != "" {
+		root, epoch, err := agreed(ctx, cfg.Client, cfg.Network, split(*from), 15*time.Second, func(service, problem string) {
+			lg.Warn("checkpoint service problem", "service", service, "problem", problem)
+		})
+		if err != nil {
+			return fmt.Errorf("-checkpoint-from: %w", err)
+		}
+		lg.Info("checkpoint services agree", "epoch", epoch, "root", root)
+		cfg.Checkpoint = root
+	} else if err := cfg.Checkpoint.UnmarshalText([]byte(*checkpoint)); err != nil {
 		return fmt.Errorf("-checkpoint: %w", err)
 	}
 	e, err := engine.New(cfg)

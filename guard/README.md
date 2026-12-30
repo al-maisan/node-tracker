@@ -39,7 +39,16 @@ One claim per line:
 - Give several endpoints from unrelated providers. Each piece of evidence is taken from any of them that has it. Payments more than about 20 minutes old need one that serves old `eth_getProof` (an archive node). Without one the guard follows parent hashes instead: up to about 8,000 headers for a day, so allow more time.
 - `status` says `pay`, `hold` or `stop` for the chain. `pay` means proofs are available; each payment still needs its own `PROVEN`. There is one line for Ethereum and one for each `-l2` network. It says `hold` if finality was not followed for more than 7 days, for example because the checkpoint was that old at the start.
 
-The checkpoint is the root of a finalized beacon block. Take it from a source you trust, compare it with a second one, and keep it under 7 days old. If an attacker picks it, every answer is worthless.
+The checkpoint is the root of a finalized beacon block, under 7 days old. **It is the one thing the guard takes on trust: if an attacker picks it, every answer is worthless.** Let the guard ask services run by different organisations:
+
+```
+./payout-guard check -checkpoint-from https://beaconstate.ethstaker.cc,https://mainnet.checkpoint.sigp.io,https://beaconstate-mainnet.chainsafe.io -exec URL,.. -beacon URL,.. -claims claims.jsonl
+```
+
+- At least two must name the same checkpoint. If any other one contradicts it, the guard does not start.
+- Services that do not answer are logged and do not count.
+- The guard cannot see who runs a service, so choose them yourself. There is a [community list](https://github.com/eth-clients/checkpoint-sync-endpoints).
+- With your own beacon node, take the root from there and give it with `-checkpoint 0xROOT` instead.
 
 ## How a payment is proven
 
