@@ -1,0 +1,178 @@
+[
+ {
+  "name": "Token deposit",
+  "claim": {
+   "id": "quick-00003",
+   "chain_id": 1,
+   "asset": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+   "tx_hash": "0xa76884a1fd6c6fedf83707d789c1e8ff6e6f19fed58103936808113873892a12",
+   "log_index": 144,
+   "from": "0x46340b20830761efd32832a74d7169b29feb9758",
+   "to": "0xe4806584cc99c14ac58279fe4c16357a789bf6b9",
+   "amount": "112030000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "Newly minted tokens",
+  "claim": {
+   "id": "quick-00005",
+   "chain_id": 1,
+   "asset": "0x06450dee7fd2fb8e39061434babcfc05599a6fb8",
+   "tx_hash": "0x3f6311ab6c029fc83fc65c8c2dca9dd13e19382131b5c185d09966cdbb94fcc4",
+   "log_index": 247,
+   "from": "0x0000000000000000000000000000000000000000",
+   "to": "0x794964dc38643410e7274afaac0b715b46c85dc8",
+   "amount": "22442894000000000000000000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "Less common token",
+  "claim": {
+   "id": "quick-00007",
+   "chain_id": 1,
+   "asset": "0x4c93b9fbf7fd1777ccbcbc538b1d0a8b58fb1ad6",
+   "tx_hash": "0x72cc1ead54059c5263f465d24217b9cec4abdcc33e88b9074c19581afbeb614a",
+   "log_index": 152,
+   "from": "0x000000000004444c5dc75cb358380d2e3de08a90",
+   "to": "0x278d858f05b94576c1e6f73285886876ff6ef8d2",
+   "amount": "56001197402188558173"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "Plain ETH deposit",
+  "claim": {
+   "id": "quick-00008",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0x8ad141fef753f155b68ff04d1ea76826f8db10dead0e3234ac4a472b3be85fbc",
+   "from": "0xe70060c99e3044efef0146f8c0557bfa0524cb8e",
+   "to": "0xabe9d0c391012be5df8b322a9e95821d440b7752",
+   "amount": "1000000000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "One of several payments in a transaction",
+  "claim": {
+   "id": "quick-00020",
+   "chain_id": 1,
+   "asset": "0xf62cf242f9a53c23dea1b592acb57b5a57bc3c95",
+   "tx_hash": "0x2500d064c3c650418517bd48935d8dfbd58818df77f1ee36bf93a5a45149cbf4",
+   "log_index": 686,
+   "from": "0x760861c8c5c5dfdfd1ac77cffbfed055ef93bcfa",
+   "to": "0x58e40cd65878821659138e3d27a1427d8c4bcc0d",
+   "amount": "1000000000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "ETH sent to a contract",
+  "claim": {
+   "id": "quick-00023",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0xb654112365c8e3034c8a01a34cb87ec3ba82498034e992673840578296e094fb",
+   "from": "0x2cff890f0378a11913b6129b2e97417a2c302680",
+   "to": "0xfd126b009e4dfdaaff4730a43b0fa826d0dd9715",
+   "amount": "49536788073937221"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "Token deposit",
+  "claim": {
+   "id": "quick-00031",
+   "chain_id": 1,
+   "asset": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+   "tx_hash": "0x69934e982669b4ba1904cabc6c84b20791e8e388d1aef14300617e0a27775d87",
+   "log_index": 328,
+   "from": "0xcd531ae9efcce479654c4926dec5f6209531ca7b",
+   "to": "0xdcf6271c97ca8cb0c6d592fe7362fcd6b28889aa",
+   "amount": "1860000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "Plain ETH deposit",
+  "claim": {
+   "id": "quick-00057",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0x5b1866e0265cc4cd40beb5651dd03e642f69573f27306d11a41932ad71aeec2b",
+   "from": "0x732101354af9a6e5bb40024835a748958c091ded",
+   "to": "0x45efcc23df8aa9960237eb0cd8270bdc1746a9ba",
+   "amount": "65469962000000000"
+  },
+  "want": "PROVEN"
+ },
+ {
+  "name": "ETH claim with an extra field",
+  "claim": {
+   "id": "qfalse-00006",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0x8dd2c1cfd90d7efce643344fbabb5d720e44259e004fdf855a730b0626cc4c3c",
+   "log_index": 346,
+   "from": "0xcce5d02f31ec03315afa0e4760ef5865e16a68c6",
+   "to": "0xd37bbe5744d730a1d98d8dc97c42f0ca46ad7146",
+   "amount": "29566895530000000000"
+  },
+  "want": "CANNOT_TELL"
+ },
+ {
+  "name": "Sender and receiver swapped",
+  "claim": {
+   "id": "qfalse-00011",
+   "chain_id": 1,
+   "asset": "0xd40fa56898ff685e6f4854ee938508bbf2131cfd",
+   "tx_hash": "0x257f00e71d86ad915e97e2b7875228ff1929ff7216d6f751f30e0447d7ebba9e",
+   "log_index": 499,
+   "from": "0x11775e59d0f33be7a548b2da486cfdaddf56c603",
+   "to": "0xe0b6d52cae790c904e3454ba6d3c16ea085d6cf6",
+   "amount": "1000000000"
+  },
+  "want": "FALSE"
+ },
+ {
+  "name": "NFT claimed as money",
+  "claim": {
+   "id": "qfalse-00025",
+   "chain_id": 1,
+   "asset": "0x0c56fab17e3238ae9c54ffda41f3d48c1c287b7c",
+   "tx_hash": "0x01f3ff9bbe6b1c042f8f9d7da9dac723bae9ba1d4b8026941b02833b62f0b3af",
+   "log_index": 91,
+   "from": "0xb93b4bc1fc82eb0b20a35abe2b05e63d96deca5a",
+   "to": "0x690993a59bf9510fd53af6db1533102381669922",
+   "amount": "633"
+  },
+  "want": "CANNOT_TELL"
+ },
+ {
+  "name": "Paid moments before the recording",
+  "claim": {
+   "id": "recent",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0x2fa4a1f43d438e359ac5c379cb6b9e0651d8c57e421a7992a63ff6db1c3c0b28",
+   "from": "0x1887fa9edadeab7562b01cc3f4fa246ace2c3cdd",
+   "to": "0x68fa1dcd9929ab68626f94983ef9a249ef8683a0",
+   "amount": "64870000000000000"
+  },
+  "want": "NOT_YET"
+ },
+ {
+  "name": "Transaction nobody has seen",
+  "claim": {
+   "id": "unknown",
+   "chain_id": 1,
+   "asset": "ETH",
+   "tx_hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+   "to": "0xe4806584cc99c14ac58279fe4c16357a789bf6b9",
+   "amount": "1000000000000000000"
+  },
+  "want": "CANNOT_TELL"
+ }
+]

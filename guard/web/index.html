@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Payout guard trial</title>
+<meta name="claude:search" content="A tool page that checks claims about Ethereum payments. A person picks or edits a payment claim, can make the node lie, and sees whether a real verifier running in the page answers proven, not yet, false or cannot tell, with the evidence. Below are test results, open work and a list of needs. Dark plum page with one large verdict.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;500&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--up:#2a1b31;--ink:#fff;--dim:#c9b9d6;--rose:#ff8fa3;--line:#5b4670}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:auto;padding:28px 16px}
+h1,h2,#v{font-family:"Inter Tight",Inter,sans-serif;font-weight:300;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:32px;margin-bottom:16px}
+p{margin:10px 0;max-width:70ch}.dim{color:var(--dim)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;margin-top:26px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;color:var(--dim);margin-top:12px}
+input,select,button{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--up);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 12px;width:100%}
+input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--rose);flex:none}
+.row{display:flex;gap:12px;align-items:center;margin-top:14px}.row label{margin:0;color:var(--ink);font-size:16px}
+button{cursor:pointer;width:auto}button.go{background:var(--rose);color:#1a0f1f;border-color:var(--rose);font-weight:600}
+:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+#v{font-size:clamp(52px,9vw,112px);margin:4px 0 12px}
+dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:6px 12px;font-size:15px;margin:16px 0}dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
+.old{background:var(--up);padding:14px 16px;border-radius:6px;margin-top:16px}
+.band{background:var(--up)}ul,ol{padding-inline-start:1.2em;margin:0;max-width:80ch}li{margin:9px 0}
+table{border-collapse:collapse;width:100%}th,td{text-align:start;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:400;font-size:14px}
+.big{font:300 26px/1.15 "Inter Tight",Inter,sans-serif}
+pre{overflow-x:auto;background:#120a16;padding:14px;border-radius:6px;font-size:14px}
+@media(max-width:600px){thead{display:none}tr{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding:10px 0}td{border:0;padding:4px 0}td:first-child,td:last-child{grid-column:1/-1}td[data-l]::before{content:attr(data-l);display:block;font:14px Inter,sans-serif;color:var(--dim)}}
+</style></head><body>
+<div class="w"><h1>Was this deposit really paid?</h1>
+<p class="dim" id="load">Loading the verifier…</p>
+<div class="two"><form id="f">
+<label for="ex">Start from a payment</label><select id="ex"></select>
+<label for="asset">Asset (ETH or token contract)</label><input id="asset" autocomplete="off" spellcheck="false">
+<label for="tx">Transaction</label><input id="tx" autocomplete="off" spellcheck="false">
+<label for="log">Log position in the block (tokens only)</label><input id="log" inputmode="numeric" autocomplete="off">
+<label for="to">Paid to</label><input id="to" autocomplete="off" spellcheck="false">
+<label for="amount">Amount in smallest units</label><input id="amount" inputmode="numeric" autocomplete="off">
+<div class="row"><input type="checkbox" id="lie"><label for="lie">The node lies: it confirms the amount I typed</label></div>
+<div class="row"><button class="go" type="submit" id="go" disabled>Check the claim</button><button type="button" id="rnd" disabled>Another payment from this block</button></div>
+</form>
+<section aria-live="polite"><div class="dim">The guard says</div><div id="v">…</div><p id="why"></p><dl id="ev"></dl>
+<div class="old"><b>A checker that trusts the node</b><div id="naive"></div></div></section></div>
+<p class="dim">What is real: the verifier is the actual program, compiled for the browser, and the evidence is recorded from Ethereum mainnet. What is simulated: the lying node, which changes one amount in the recorded replies. This page cannot reach live nodes. For any other payment, use the command further down.</p></div>
+<div class="band"><div class="w"><h2>Results so far</h2><div id="res"></div></div></div>
+<div class="w"><h2>Faults the attackers found</h2><ul id="found"></ul></div>
+<div class="band"><div class="w"><h2>What I need from you</h2><ol id="need"></ol></div></div>
+<div><div class="w two" style="margin-top:0"><div><h2>Not done yet</h2><ul id="todo"></ul></div><div><h2>Known limits</h2><ul id="lim"></ul></div></div></div>
+<div class="w"><h2>Check a live payment yourself</h2><pre id="cmd"></pre><p class="dim" id="upd"></p></div>
+<script src="wasm_exec.js"></script>
+<script>{
+const $=i=>document.getElementById(i),N={PROVEN:'Proven',NOT_YET:'Not yet',FALSE:'False',CANNOT_TELL:'Cannot tell'},T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+let ex=[],all=[],blocks=[],base=null,finalN=0
+const el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e}
+const hex=a=>BigInt(a).toString(16),pad=a=>hex(a).padStart(64,'0')
+function put(c){base=c;$('asset').value=c.asset;$('tx').value=c.tx_hash;$('log').value=c.log_index??'';$('to').value=c.to;$('amount').value=c.amount}
+function claim(){const c={id:'page',chain_id:1,asset:$('asset').value.trim(),tx_hash:$('tx').value.trim(),to:$('to').value.trim(),amount:$('amount').value.trim()};const l=$('log').value.trim();if(l!=='')c.log_index=/^\d+$/.test(l)?Number(l):l;return c}
+// The payment the claim points at, as the honest recording has it.
+function real(c){for(const b of blocks){const t=b.txs.find(t=>t.hash===c.tx_hash);if(!t)continue
+ const final=b.n<=finalN
+ if(c.asset==='ETH')return{final,kind:'eth',amount:BigInt(t.value).toString(),to:t.to,ok:b.rs[parseInt(t.transactionIndex)].status==='0x1'}
+ for(const r of b.rs)for(const l of r.logs)if(parseInt(l.logIndex)===c.log_index&&r.transactionHash===c.tx_hash)return{final,kind:'log',amount:l.data.length===66?BigInt(l.data).toString():'',to:l.topics[2]&&'0x'+l.topics[2].slice(26),ok:true,asset:l.address,topic:l.topics[0]}
+ return{final,kind:'none'}}return null}
+function naive(c,lie){const r=real(c);if(!r)return['Waits','the node does not know this transaction']
+ if(!r.final)return['Waits','the block is not final yet']
+ let amt=r.amount;if(lie)amt=c.amount
+ const ok=r.ok&&amt===c.amount&&(r.to||'').toLowerCase()===c.to.toLowerCase()&&(r.kind==='eth'||(r.topic===T&&r.asset.toLowerCase()===c.asset.toLowerCase()))
+ return ok?['Pays',lie&&r.amount!==c.amount?'the node confirmed an amount that was never paid':'the node confirmed it']:['Refuses','the node’s answer does not match']}
+async function check(e){e?.preventDefault();const c=claim(),lie=$('lie').checked,r=real(c);let a='',b=''
+ if(lie&&r&&r.amount&&/^[1-9]\d*$/.test(c.amount)&&r.amount!==c.amount){a=r.kind==='eth'?`"value":"0x${hex(r.amount)}"`:'0x'+pad(r.amount);b=r.kind==='eth'?`"value":"0x${hex(c.amount)}"`:'0x'+pad(c.amount)}
+ const t=performance.now(),x=JSON.parse(await guardCheck(JSON.stringify(c),a,b)),ms=Math.round(performance.now()-t)
+ $('v').textContent=N[x.verdict]||'Error';$('v').style.color=x.verdict==='PROVEN'?'var(--ink)':'var(--rose)';$('why').textContent=x.reason||x.error||''
+ const d=[];if(x.payment_id)d.push(['Payment name',x.payment_id]);if(x.block)d.push(['Block',x.block.number+' at '+new Date(x.block.time*1000).toUTCString()]);if(x.finality)d.push(['Finality','beacon slot '+x.finality.slot+(x.finality.signers?', signed by '+x.finality.signers+' of 512 seats':'')]);if(x.trust)d.push(['Rests on',x.trust]);d.push(['Time',ms+' ms in this browser'])
+ $('ev').replaceChildren(...d.flatMap(([k,v])=>[el('dt',k),el('dd',v)]))
+ const[n,w]=naive(c,lie);$('naive').textContent=n+': '+w+'.'}
+function harvest(b){const o=[];for(const t of b.txs){const r=b.rs[parseInt(t.transactionIndex)];if(r.status!=='0x1')continue
+ if(BigInt(t.value)>0n&&t.to)o.push({asset:'ETH',tx_hash:t.hash,to:t.to,amount:BigInt(t.value).toString()})
+ for(const l of r.logs)if(l.topics[0]===T&&l.topics.length===3&&l.data.length===66&&BigInt(l.data)>0n)o.push({asset:l.address,tx_hash:t.hash,log_index:parseInt(l.logIndex),to:'0x'+l.topics[2].slice(26),amount:BigInt(l.data).toString()})}return o}
+async function boot(){
+ const p=await(await fetch('progress.json')).json()
+ $('res').replaceChildren((()=>{const t=el('table',''),h=t.createTHead().insertRow();['Test','False proven','True deposits refused','Note'].forEach(x=>h.append(el('th',x)));const b=t.createTBody();for(const r of p.results){const w=b.insertRow();w.append(el('td',r.test));for(const k of['fp','fr']){const d=el('td',r[k]);d.className='big';d.dataset.l=k==='fp'?'False proven':'True refused';w.append(d)}w.append(el('td',r.note))}return t})())
+ for(const[k,i]of[['found','found'],['need','need'],['todo','todo'],['limits','lim']])$(i).replaceChildren(...p[k].map(x=>el('li',x)))
+ $('cmd').textContent=p.command;$('upd').textContent='Updated '+p.updated+'.'
+ const go=new Go(),r=await fetch('guard.wasm'),len=13.7e6,rd=r.body.getReader(),ch=[];let n=0
+ for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;$('load').textContent='Loading the verifier: '+(n/1e6).toFixed(1)+' of about '+(len/1e6).toFixed(1)+' MB'}
+ const m=await WebAssembly.instantiate(await new Blob(ch).arrayBuffer(),go.importObject);go.run(m.instance)
+ const txt=await(await fetch('bundle.json')).text(),bun=JSON.parse(txt)
+ for(const[k,v]of Object.entries(bun.replies))if(k.includes('"eth_getBlockByHash"')&&k.includes('true]')){const b=JSON.parse(v).result,h=b.hash,rk=Object.keys(bun.replies).find(q=>q.includes('eth_getBlockReceipts')&&q.includes(h));if(rk)blocks.push({n:parseInt(b.number),txs:b.transactions,rs:JSON.parse(bun.replies[rk]).result})}
+ blocks.sort((a,b)=>a.n-b.n);all=harvest(blocks[0])
+ const st=JSON.parse(await guardLoad(txt));if(st.error)throw Error(st.error)
+ for(const[k,v]of Object.entries(bun.replies))if(k.includes(st.finality.execution_hash)&&k.includes('eth_getBlockByHash'))finalN=parseInt(JSON.parse(v).result.number)
+ $('load').textContent='Evidence recorded '+new Date(bun.now).toUTCString()+'. Chain status then: '+st.action+'. '+all.length+' payments of block '+blocks[0].n+' can be checked here.'
+ ex=await(await fetch('examples.json')).json();$('ex').replaceChildren(...ex.map((e,i)=>{const o=el('option',e.label);o.value=i;return o}))
+ $('ex').onchange=()=>{put(ex[$('ex').value].claim);$('lie').checked=false;check()};$('lie').onchange=()=>{if($('lie').checked&&base&&$('amount').value===base.amount&&/^\d+$/.test(base.amount))$('amount').value=base.amount+'000';check()}
+ $('rnd').onclick=()=>{put(all[Math.floor(Math.random()*all.length)]);$('lie').checked=false;check()};$('f').onsubmit=check
+ put(ex[0].claim);$('go').disabled=$('rnd').disabled=false;await check()}
+boot().catch(e=>{$('load').textContent='The verifier could not start: '+e.message;$('v').textContent='No answer'})
+}</script></body></html>
