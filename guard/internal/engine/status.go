@@ -34,14 +34,7 @@ func (e *Engine) Status(ctx context.Context) (st Status) {
 	defer cancel()
 	st = Status{Network: e.net.Name, Action: Hold}
 	syncErr := e.syncFinality(ctx)
-	defer func() {
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		st.Problems = make(map[string]string, len(e.problems))
-		for k, v := range e.problems {
-			st.Problems[k] = v
-		}
-	}()
+	defer func() { st.Problems = e.Problems() }()
 	if err := e.store.Conflict(); err != nil {
 		st.Action, st.Reason = Stop, err.Error()
 		return st

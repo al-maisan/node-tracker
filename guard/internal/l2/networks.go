@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"math"
+	"time"
 
 	"github.com/al-maisan/node-tracker/guard/internal/eth"
 )
@@ -40,6 +41,10 @@ type spec struct {
 	since     uint64 // when the first game of gameImpl was made: only a hint where to look
 
 	genesisBlock, genesisTime, blockTime uint64 // hints: which block a super root means
+
+	// normal is how long acceptance takes at most while all is well; for
+	// Arbitrum, how far apart confirmations are.
+	normal time.Duration
 
 	outbox        eth.Address
 	confirmBlocks uint64 // hint: L1 blocks from an assertion to its confirmation
@@ -157,6 +162,7 @@ func opStack(name string, chain uint64, portal eth.Address, portalCode eth.Hash)
 				fields: []field{paused(eth.Address{}, 1), paused(opLockbox, 1)}},
 		},
 		registry: opRegistry, factory: opFactory, gameType: 9,
+		normal:   8 * 24 * time.Hour, // 7 days and a margin
 		gameImpl: addr("4deb67dffb9030d8cbf8f067df7b1a99db4cb7e8"),
 		// The fault proof program, its virtual machine, the registry, the bond
 		// contract and no chain id.
@@ -196,6 +202,7 @@ var specs = func() map[uint64]*spec {
 				fields: []field{{slot: word(0), size: 1, want: new(eth.Hash)}}},
 		},
 		registry: baseRegistry, factory: baseFactory, gameType: 621,
+		normal:   6 * 24 * time.Hour, // 5 days and a margin
 		gameImpl: addr("25bc6cc6b8731d038d87c5ca1cb707f16f927f46"),
 		since:    1796668559, // game 27941
 		extraLen: 52 + 20*32, // SLOW_BLOCK_INTERVAL 600 / SLOW_INTERMEDIATE_BLOCK_INTERVAL 30
@@ -215,6 +222,7 @@ var specs = func() map[uint64]*spec {
 				fields: []field{holds(0, 0, arbRollup)}},
 		},
 		outbox: arbOutbox, confirmBlocks: 45_818,
+		normal: 24 * time.Hour,
 	}
 	return map[uint64]*spec{10: op, 130: uni, 8453: base, 42161: arb}
 }()

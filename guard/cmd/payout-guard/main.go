@@ -29,6 +29,8 @@ const usage = `payout-guard checks payment claims against Ethereum's own signatu
   payout-guard status -exec URL,.. -beacon URL,.. -checkpoint 0xROOT
   payout-guard watch  -exec URL,.. -beacon URL,.. -checkpoint 0xROOT [-every 12s]
 
+Add -l2 CHAIN_ID=URL,.. (10, 130, 8453, 42161) for layer-2 networks.
+
 It only reports. Do not let it release real money before an outside audit.
 `
 
@@ -90,13 +92,19 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return err
 	}
 	if args[0] == "status" {
-		return json.NewEncoder(stdout).Encode(e.Status(ctx))
+		enc := json.NewEncoder(stdout)
+		for _, st := range statuses(ctx, e, ch) {
+			if err := enc.Encode(st); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	if err := e.CatchUp(ctx); err != nil {
 		lg.Warn("cannot follow finality yet", "problem", err) // each claim tries again
 	}
 	if args[0] == "watch" {
-		return watch(ctx, e, stdout, *every)
+		return watch(ctx, func() []engine.Status { return statuses(ctx, e, ch) }, stdout, *every)
 	}
 	in := stdin
 	if *claims != "-" {
@@ -110,11 +118,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return checkAll(ctx, ch, in, stdout, *workers)
 }
 
-// watch prints the chain's status whenever the answer or the finalized block
+// watch prints a chain's status whenever its answer or the finalized block
 // changes, until ctx ends.
-func watch(ctx context.Context, e *engine.Engine, out io.Writer, every time.Duration) error {
+func watch(ctx context.Context, look func() []engine.Status, out io.Writer, every time.Duration) error {
 	enc := json.NewEncoder(out)
-	var last engine.Status
+	last := map[string]engine.Status{} // by network
 	slot := func(s engine.Status) uint64 {
 		if s.Finality == nil {
 			return 0
@@ -122,11 +130,16 @@ func watch(ctx context.Context, e *engine.Engine, out io.Writer, every time.Dura
 		return s.Finality.Slot
 	}
 	for t := time.NewTicker(every); ; {
-		st := e.Status(ctx)
+		sts := look()
 		if ctx.Err() != nil {
 			return nil // asked to stop
 		}
-		if slot(st) != slot(last) || st.Action != last.Action {
+		for _, st := range sts {
+			old := last[st.Network]
+			last[st.Network] = st
+			if slot(st) == slot(old) && st.Action == old.Action {
+				continue
+			}
 			line := struct {
 				Time time.Time `json:"time"`
 				engine.Status
@@ -135,7 +148,6 @@ func watch(ctx context.Context, e *engine.Engine, out io.Writer, every time.Dura
 				return err
 			}
 		}
-		last = st
 		select {
 		case <-t.C:
 		case <-ctx.Done():

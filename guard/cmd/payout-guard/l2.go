@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/al-maisan/node-tracker/guard/internal/engine"
 	"github.com/al-maisan/node-tracker/guard/internal/l2"
@@ -13,6 +16,27 @@ import (
 
 type checker interface {
 	Check(context.Context, *engine.Claim) engine.Result
+}
+
+type l2Status interface {
+	Status(ctx context.Context, l1 engine.Status) engine.Status
+}
+
+// statuses is Ethereum's status, then those of the layer-2 networks by chain id.
+func statuses(ctx context.Context, e *engine.Engine, ch checker) []engine.Status {
+	out := []engine.Status{e.Status(ctx)}
+	b, ok := ch.(byChain)
+	if !ok {
+		return out
+	}
+	ids := slices.Sorted(maps.Keys(b.l2))
+	out = append(out, make([]engine.Status, len(ids))...)
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() { out[i+1] = b.l2[id].(l2Status).Status(ctx, out[0]) })
+	}
+	wg.Wait()
+	return out
 }
 
 // l2Flag collects -l2 CHAIN_ID=URL,URL. Set takes anything: the flag package

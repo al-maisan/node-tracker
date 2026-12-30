@@ -35,9 +35,9 @@ One claim per line:
 - `amount` is in the smallest unit. `from` is optional and must match if given.
 - `log_index` counts over the whole block. Tokens need it; ETH claims must not have it.
 - **Pay each `payment_id` once.** It is the same for every claim of the same payment. The guard keeps no record of what you paid.
-- `watch` prints a new `status` line whenever the answer or the finalized block changes.
+- `watch` prints a new `status` line whenever a chain's answer or the finalized block changes.
 - Give several endpoints from unrelated providers. Each piece of evidence is taken from any of them that has it. Payments more than about 20 minutes old need one that serves old `eth_getProof` (an archive node); without it linking is slow.
-- `status` says `pay`, `hold` or `stop` for the chain. `pay` means proofs are available; each payment still needs its own `PROVEN`. It covers Ethereum only, not the layer-2 networks. It says `hold` if finality was not followed for more than 7 days, for example because the checkpoint was that old at the start.
+- `status` says `pay`, `hold` or `stop` for the chain. `pay` means proofs are available; each payment still needs its own `PROVEN`. There is one line for Ethereum and one for each `-l2` network. It says `hold` if finality was not followed for more than 7 days, for example because the checkpoint was that old at the start.
 
 The checkpoint is the root of a finalized beacon block. Take it from a source you trust, compare it with a second one, and keep it under 7 days old. If an attacker picks it, every answer is worthless.
 
@@ -70,6 +70,7 @@ Give `-l2 CHAIN_ID=URL,..` for OP Mainnet (10), Unichain (130), Base (8453) or A
 | Arbitrum One | the challenge game; the contracts' owner can confirm a state at once |
 
 - Acceptance takes days. Until then the answer is `NOT_YET`. A sequencer's word is never enough.
+- `status` says `stop` if a network's contracts were changed or its bridge is paused, and `hold` if Ethereum has accepted no new block of it for longer than normal, or no node can show one.
 - After a contract upgrade the answer is `CANNOT_TELL` until the new contracts are checked and pinned in `internal/l2/networks.go`.
 - Sources: L1 needs old `eth_getProof`, and `eth_getLogs` for Arbitrum. Without an archive node on the layer-2 side, older payments may be `CANNOT_TELL`.
 

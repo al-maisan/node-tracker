@@ -333,7 +333,7 @@ func (n *Network) read(ctx context.Context, h *eth.Header, c contract) (map[eth.
 		words[f.slot] = w
 		if f.pause {
 			if t, now := number32(w), uint64(h.Time); t != 0 && (now < t || now-t < pauseExpiry) {
-				return nil, fmt.Errorf("%s: the bridge is paused", c.name)
+				return nil, fmt.Errorf("%s: %w", c.name, errPaused)
 			}
 		} else if f.want != nil && *f.want != f.cut(w) {
 			return nil, fmt.Errorf("%s: %w: storage slot %s", c.name, errChanged, f.slot)
@@ -342,4 +342,7 @@ func (n *Network) read(ctx context.Context, h *eth.Header, c contract) (map[eth.
 	return words, nil
 }
 
-var errChanged = errors.New("it is not what this version was checked against (an upgrade?)")
+var (
+	errChanged = errors.New("it is not what this version was checked against (an upgrade?)")
+	errPaused  = errors.New("the bridge is paused")
+)

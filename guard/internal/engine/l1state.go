@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sync/atomic"
@@ -50,6 +51,13 @@ func NewReader(n *beacon.Network, exec []string, hc *http.Client, now func() tim
 }
 
 func (e *Engine) Note(s *Source, err error) { e.note(s, err) }
+
+// Problems are the latest ones, by source.
+func (e *Engine) Problems() map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return maps.Clone(e.problems)
+}
 
 // Final is the newest finalized L1 header, linked to earlier ones.
 func (e *Engine) Final(ctx context.Context) (*eth.Header, beacon.Finality, error) {
