@@ -53,6 +53,8 @@ type Engine struct {
 	chain *chain
 	gap   atomic.Int64 // see measureGap
 
+	noState pruned
+
 	// Sources that last served a kind of evidence well.
 	goodHeader, goodProof, goodWalk, goodReceipts atomic.Pointer[source]
 

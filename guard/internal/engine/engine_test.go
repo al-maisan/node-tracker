@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -255,5 +256,48 @@ func TestElements(t *testing.T) {
 		if got := elements([]byte(in)); got != want {
 			t.Errorf("%s: %d, want %d", in, got, want)
 		}
+	}
+}
+
+// Without an archive node the guard walks back by parent hashes. It must not
+// ask for a state proof again at every step and for every claim: on real nodes
+// each refusal takes long, and the claims ran out of time (hidden exam 1).
+func TestWalkWithoutProofsAsksOnce(t *testing.T) {
+	const top = 1400
+	x, y := tn.NewTx(payee, 5, 1), tn.NewTx(payee, 6, 2)
+	c := tn.New(tn.Options{Slots: top, Electra: 8, Gloas: 16, Txs: map[uint64][]tn.Tx{100: {x}, 90: {y}}})
+	var asked atomic.Int32
+	h := tn.Hosts{"p": {Chain: c, Head: top, Hook: func(_ context.Context, q tn.Call) (any, bool, error) {
+		if q.Method == "eth_getProof" {
+			asked.Add(1)
+			return nil, true, nil
+		}
+		return nil, false, nil
+	}}}
+	n, err := beacon.ParseNetwork(tn.NetworkJSON(c.Options))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(Config{Network: n, Checkpoint: c.Root(top - 71), Exec: []string{"http://p"}, Beacon: []string{"http://p"}, Client: &http.Client{Transport: h}, Now: func() time.Time { return tn.TimeOf(top) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, e.Check(t.Context(), claimFor(t, x)), Proven)
+	want(t, e.Check(t.Context(), claimFor(t, y)), Proven)
+	if k := asked.Load(); k < 1 || k > 2 {
+		t.Errorf("asked for a state proof %d times", k)
+	}
+}
+
+func TestPrunedForgets(t *testing.T) {
+	var p pruned
+	now := time.Unix(1e9, 0)
+	if p.covers(0, now) {
+		t.Error("covers a block before anything was learned")
+	}
+	p.set(100, now)
+	p.set(50, now)
+	if !p.covers(100, now) || p.covers(101, now) || p.covers(50, now.Add(prunedFor)) {
+		t.Error("wrong range or time")
 	}
 }

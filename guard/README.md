@@ -36,7 +36,7 @@ One claim per line:
 - `log_index` counts over the whole block. Tokens need it; ETH claims must not have it.
 - **Pay each `payment_id` once.** It is the same for every claim of the same payment. The guard keeps no record of what you paid.
 - `watch` prints a new `status` line whenever a chain's answer or the finalized block changes.
-- Give several endpoints from unrelated providers. Each piece of evidence is taken from any of them that has it. Payments more than about 20 minutes old need one that serves old `eth_getProof` (an archive node); without it linking is slow.
+- Give several endpoints from unrelated providers. Each piece of evidence is taken from any of them that has it. Payments more than about 20 minutes old need one that serves old `eth_getProof` (an archive node). Without one the guard follows parent hashes instead: up to about 8,000 headers for a day, so allow more time.
 - `status` says `pay`, `hold` or `stop` for the chain. `pay` means proofs are available; each payment still needs its own `PROVEN`. There is one line for Ethereum and one for each `-l2` network. It says `hold` if finality was not followed for more than 7 days, for example because the checkpoint was that old at the start.
 
 The checkpoint is the root of a finalized beacon block. Take it from a source you trust, compare it with a second one, and keep it under 7 days old. If an attacker picks it, every answer is worthless.

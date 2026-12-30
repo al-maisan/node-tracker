@@ -24,6 +24,7 @@ const (
 	followLimit    = 60 * time.Second // per source and refresh
 	followGrace    = 3 * time.Second
 	linksKept      = 300_000
+	prunedFor      = 5 * time.Minute
 	mustLink       = 512 // blocks; closer finalized blocks must be linked to each other
 )
 
@@ -465,6 +466,7 @@ func (e *Engine) canonical(ctx context.Context, s *source, h *eth.Header) (link,
 // descend proves the hash of block n, an ancestor of a. With record, a is
 // itself linked, and so is everything on the way.
 func (e *Engine) descend(ctx context.Context, s *source, a anchor, n uint64, record bool) (eth.Hash, error) {
+	proofs := true // until no source has one: lower blocks have even older state
 	for range maxAnchorHops {
 		top := uint64(a.header.Number)
 		switch {
@@ -472,9 +474,15 @@ func (e *Engine) descend(ctx context.Context, s *source, a anchor, n uint64, rec
 			return a.header.ComputeHash(), nil
 		case n+1 == top:
 			return a.header.ParentHash, nil
-		case top-n > shortWalk:
+		case top-n > shortWalk && proofs && !e.noState.covers(top, e.now()):
 			t := max(n, top-min(top, historyWindow))
-			if hash, err := e.history(ctx, s, a.header, t); err == nil {
+			hash, err := e.history(ctx, s, a.header, t)
+			if err != nil {
+				proofs = false
+				if ctx.Err() == nil && !errors.Is(err, errUnavailable) {
+					e.noState.set(top, e.now())
+				}
+			} else {
 				if t == n {
 					return hash, nil
 				}
@@ -502,6 +510,29 @@ func (e *Engine) descend(ctx context.Context, s *source, a anchor, n uint64, rec
 		a.header = low
 	}
 	return eth.Hash{}, errors.New("block is too far from a proven one")
+}
+
+// pruned remembers up to which block no source has the state, so that walking
+// far back does not ask again at every step and for every claim.
+type pruned struct {
+	mu    sync.Mutex
+	block uint64
+	until time.Time
+}
+
+func (p *pruned) covers(block uint64, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return block <= p.block && now.Before(p.until)
+}
+
+func (p *pruned) set(block uint64, now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if now.Before(p.until) {
+		block = max(block, p.block)
+	}
+	p.block, p.until = block, now.Add(prunedFor)
 }
 
 // anySource gets one piece of evidence that f verifies by itself, so it does
